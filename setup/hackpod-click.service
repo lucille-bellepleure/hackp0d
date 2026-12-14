@@ -1,0 +1,15 @@
+[Unit]
+Description=hackp0d clickwheel driver (pigpio -> UDP 127.0.0.1:9090)
+After=network.target
+
+[Service]
+Type=simple
+# pigpio needs root for direct GPIO/DMA access
+User=root
+WorkingDirectory=@REPO_DIR@/clickwheel_c
+ExecStart=@REPO_DIR@/clickwheel_c/click
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

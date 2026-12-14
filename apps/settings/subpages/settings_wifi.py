@@ -57,7 +57,7 @@ class WifiRendering(Rendering):
             return
         if self.after_id:
             self.app.after_cancel(self.after_id)
-        self.callback(sys_manager.eth_price)
+        self.callback()
         self.after_id = self.app.after(500, lambda: self.refresh())
 
     def unsubscribe(self):

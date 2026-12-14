@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# hackp0d setup for a fresh Raspberry Pi OS Lite (64-bit) on a Pi Zero 2 W.
+#
+# Usage (on the Pi, from inside the repo):
+#   cd ~/hackp0d && ./setup/install.sh
+#
+# Safe to re-run.
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_USER="${SUDO_USER:-$USER}"
+APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
+VENV="$REPO_DIR/.venv"
+
+if [[ $EUID -eq 0 && -z "${SUDO_USER:-}" ]]; then
+  echo "Run this as your normal user (it calls sudo itself), not as root." >&2
+  exit 1
+fi
+
+echo "==> hackp0d repo: $REPO_DIR (user: $APP_USER)"
+
+# ---------------------------------------------------------------- packages
+echo "==> Installing system packages"
+sudo apt-get update
+sudo apt-get install -y \
+  git build-essential \
+  python3 python3-venv python3-pip python3-tk python3-dev \
+  libjpeg-dev zlib1g-dev libopenblas-dev \
+  xserver-xorg xinit x11-xserver-utils unclutter \
+  wireless-tools \
+  redis-server \
+  bluez pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth
+
+# ---------------------------------------------------------------- pigpio
+# click.c links against the pigpio C library directly.
+if ! compgen -G "/usr/local/lib/libpigpio.so*" >/dev/null && ! compgen -G "/usr/lib/*/libpigpio.so*" >/dev/null; then
+  echo "==> Installing pigpio"
+  if ! sudo apt-get install -y pigpio libpigpio-dev; then
+    echo "    apt package not available, building pigpio from source"
+    tmp="$(mktemp -d)"
+    git clone --depth 1 https://github.com/joan2937/pigpio.git "$tmp/pigpio"
+    make -C "$tmp/pigpio"
+    # 'make install' also tries to install pigpio's Python bindings, which
+    # fails on newer Debian; we only need the C library, so tolerate that.
+    sudo make -C "$tmp/pigpio" install || true
+    rm -rf "$tmp"
+  fi
+  sudo /sbin/ldconfig
+  ls /usr/local/lib/libpigpio.so* >/dev/null 2>&1 || ls /usr/lib/*/libpigpio.so* >/dev/null 2>&1 \
+    || { echo "pigpio library not installed" >&2; exit 1; }
+fi
+# click talks to the hardware itself, so the pigpiod daemon must not hold it.
+sudo systemctl disable --now pigpiod 2>/dev/null || true
+
+# ---------------------------------------------------------------- clickwheel
+echo "==> Building clickwheel driver"
+gcc -Wall -pthread -o "$REPO_DIR/clickwheel_c/click" "$REPO_DIR/clickwheel_c/click.c" -lpigpio -lrt
+
+sed -e "s|@REPO_DIR@|$REPO_DIR|g" "$REPO_DIR/setup/hackpod-click.service" \
+  | sudo tee /etc/systemd/system/hackpod-click.service >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable hackpod-click.service
+
+# ---------------------------------------------------------------- python
+echo "==> Creating Python venv"
+# --system-site-packages so the venv can see python3-tk from apt
+python3 -m venv --system-site-packages "$VENV"
+"$VENV/bin/pip" install --upgrade pip
+"$VENV/bin/pip" install -r "$REPO_DIR/requirements.txt"
+
+# ---------------------------------------------------------------- UI autostart
+# Console autologin on tty1 -> startx -> hackpod.py
+echo "==> Configuring UI autostart"
+sudo raspi-config nonint do_boot_behaviour B2   # console autologin
+
+cat > "$APP_HOME/.xinitrc" <<EOF
+#!/bin/sh
+# Never blank on our own; hackpod.py handles sleep/wake via xset dpms.
+xset s off
+xset s noblank
+xset dpms 0 0 0
+unclutter -idle 0 -root &
+cd "$REPO_DIR"
+exec "$VENV/bin/python" hackpod.py
+EOF
+chmod +x "$APP_HOME/.xinitrc"
+
+PROFILE_LINE='[ -z "$DISPLAY" ] && [ "$(tty)" = /dev/tty1 ] && exec startx -- -nocursor'
+touch "$APP_HOME/.bash_profile"
+grep -qxF "$PROFILE_LINE" "$APP_HOME/.bash_profile" || echo "$PROFILE_LINE" >> "$APP_HOME/.bash_profile"
+
+# ---------------------------------------------------------------- bluetooth audio
+echo "==> Enabling Bluetooth audio (PipeWire)"
+sudo systemctl enable --now bluetooth
+sudo loginctl enable-linger "$APP_USER"
+
+# ---------------------------------------------------------------- display
+# Waveshare 2inch LCD Module (ST7789V, 240x320, SPI0 CE0)
+#   hackp0d wiring (verified): CS=GPIO8 (pin 24), DC=GPIO24 (pin 18), RST=GPIO25 (pin 22), BL=GPIO18 (pin 12)
+# fbtft exposes it as /dev/fb1; X is pointed at it below.
+echo "==> Configuring Waveshare 2inch LCD"
+BOOT_CFG=/boot/firmware/config.txt
+[[ -f $BOOT_CFG ]] || BOOT_CFG=/boot/config.txt
+if ! grep -q "hackp0d display" "$BOOT_CFG"; then
+  sudo tee -a "$BOOT_CFG" >/dev/null <<'EOF'
+
+# hackp0d display: Waveshare 2inch LCD (ST7789V)
+dtparam=spi=on
+dtoverlay=fbtft,spi0-0,st7789v,width=240,height=320,dc_pin=24,reset_pin=25,led_pin=18,rotate=90,speed=40000000
+EOF
+fi
+sudo mkdir -p /etc/X11/xorg.conf.d
+sudo tee /etc/X11/xorg.conf.d/99-hackpod-lcd.conf >/dev/null <<'EOF'
+Section "Device"
+  Identifier "hackpod-lcd"
+  Driver "fbdev"
+  Option "fbdev" "/dev/fb1"
+EndSection
+EOF
+
+echo
+echo "==> Done. Remaining manual steps:"
+echo "  - Create $REPO_DIR/gpt/.env with your Spotify credentials if you use gpt/."
+echo "  - Pair headphones:  bluetoothctl  -> scan on / pair XX:XX / trust XX:XX / connect XX:XX"
+echo "  - Reboot:  sudo reboot"

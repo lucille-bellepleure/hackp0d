@@ -1,5 +1,10 @@
 pillow
 tradingview-ws
-numpy==1.21.4
+tradingview-ta
+numpy
 pandas
+requests
 wifi
+spotipy
+python-dotenv
+redis

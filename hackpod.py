@@ -10,7 +10,6 @@ import time
 from apps.settings.hp_settings import SettingsPage
 from apps.settings.subpages.settings_wifi import WifiPage, WifiFrame
 from apps.shared.hp_menupage import Rendering, MenuPage
-from apps.crypto.hp_crypto import EthPricePage, EthPriceFrame, EthPriceCommand
 from apps.homepage.hp_homepage import StartFrame
 
 class tkinterApp(tk.Tk): 
@@ -23,14 +22,15 @@ class tkinterApp(tk.Tk):
         self.geometry(DIMENSIONS)
         self.configure(bg=SPOT_BLACK)
 
-        # self.attributes('-fullscreen', True)
+        if platform.startswith('linux'):
+            self.attributes('-fullscreen', True)
         self.geometry("320x240")
         self.bind('<Escape>', lambda e: self.quit())
 
         # creating a container 
-        container = tk.Frame(self)   
+        container = tk.Frame(self, bg=SPOT_BLACK)
         container.pack(fill = "both", expand = True)  
-        container.grid_rowconfigure(1, weight = 2) 
+        container.grid_rowconfigure(0, weight = 1) 
         container.grid_columnconfigure(0, weight = 2) 
         
 
@@ -39,7 +39,7 @@ class tkinterApp(tk.Tk):
    
         # iterating through a tuple consisting 
         # of the different page layouts 
-        for F in (StartFrame, EthPriceFrame, WifiFrame): 
+        for F in (StartFrame, WifiFrame): 
    
             frame = F(container, self) 
    
@@ -175,7 +175,6 @@ class RootPage(MenuPage):
     def __init__(self, previous_page):
         super().__init__("hackP0dR00t", previous_page, has_sub_page=True)
         self.pages = [
-            EthPricePage(self, "ETH Price", EthPriceCommand()),
             SettingsPage(self)
         ]
         self.index = 0
@@ -201,16 +200,8 @@ def render_menu(app, menu_render):
         page.set_list_item(i, text=line.title, line_type = line.line_type, show_arrow = line.show_arrow) 
     page.set_header(menu_render.header, menu_render.now_playing, menu_render.has_internet)
 
-def update_eth_price(eth_price):
-    frame = app.frames[EthPriceFrame]
-    frame.update_eth_price(eth_price)
-
-def render_eth_price(app, eth_price_render):
-    app.show_frame(EthPriceFrame)
-    eth_price_render.subscribe(app, update_eth_price)
-
 def update_wifi():
-    frame = app.frames[WifiPage]
+    frame = app.frames[WifiFrame]
     frame.update_wifi()
 
 def render_wifi(app, wifi_render):
@@ -220,8 +211,6 @@ def render_wifi(app, wifi_render):
 def render(app, render):
     if (render.type == MENU_RENDER_TYPE):
         render_menu(app, render)
-    elif (render.type == ETH_PRICE_RENDER):
-        render_eth_price(app, render)
     elif (render.type == WIFI_RENDER):
         render_wifi(app, render)
 
