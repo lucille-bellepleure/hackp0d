@@ -3,6 +3,7 @@
 # mpd runs as a user service (see setup/music/), music is synced from put.io
 # by hackpod-musicsync.service. This module only talks to mpd on localhost.
 import subprocess
+import time
 import tkinter as tk
 
 from config import *
@@ -98,6 +99,20 @@ def next_track():
 
 def prev_track():
     _mpd(lambda c: c.previous())
+
+
+def seek(seconds):
+    def go(c):
+        status = c.status()
+        if status.get("state") not in ("play", "pause"):
+            return
+        elapsed = float(status.get("elapsed", 0) or 0)
+        total = float(status.get("duration", 0) or 0)
+        target = max(0.0, elapsed + seconds)
+        if total:
+            target = min(target, max(0.0, total - 1))
+        c.seekcur(f"{target:.1f}")
+    _mpd(go)
 
 
 def change_volume(delta):
@@ -204,6 +219,15 @@ def _fmt(seconds):
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
+SCRUB_SECONDS = 5          # per wheel tick
+SCRUB_TIMEOUT = 4          # back to volume after this long without turning
+scrub_until = 0            # while time.time() < scrub_until the wheel scrubs
+
+
+def scrubbing():
+    return time.time() < scrub_until
+
+
 class NowPlayingFrame(tk.Frame):
     def __init__(self, parent, controller):
         tk.Frame.__init__(self, parent)
@@ -257,8 +281,13 @@ class NowPlayingFrame(tk.Frame):
         width = self.bar.winfo_width()
         self.bar.coords(self.fill, 0, 0, int(width * elapsed / total) if total else 0, 12)
         self.times.configure(text=f"{_fmt(elapsed)} / {_fmt(total)}")
-        icon = {"play": "▶ playing", "pause": "❚❚ paused"}.get(status.get("state"), "■ stopped")
-        self.state.configure(text=f"{icon}   vol {status.get('volume', '?')}%")
+        if scrubbing():
+            self.bar.configure(highlightthickness=3)
+            self.state.configure(text="◀◀  scrubbing  ▶▶")
+        else:
+            self.bar.configure(highlightthickness=1)
+            icon = {"play": "▶ playing", "pause": "❚❚ paused"}.get(status.get("state"), "■ stopped")
+            self.state.configure(text=f"{icon}   vol {status.get('volume', '?')}%")
 
 
 class NowPlayingRendering(Rendering):
@@ -295,31 +324,55 @@ class NowPlayingRendering(Rendering):
 
 
 class NowPlayingPage():
-    """Wheel = volume, PLAY = play/pause, NEXT/PREV = skip, MENU = back."""
+    """Wheel = volume (or scrubbing after a center click), PLAY = play/pause,
+    NEXT/PREV = skip, MENU = back."""
     def __init__(self, previous_page):
         self.header = "Now Playing"
         self.previous_page = previous_page
-        self.has_sub_page = False
+        self.has_sub_page = True      # so the center button reaches nav_select
         self.is_title = False
         self.live_render = NowPlayingRendering()
 
     def render(self):
         return self.live_render
 
+    def _redraw(self):
+        if self.live_render.callback:
+            self.live_render.refresh()
+
     def nav_back(self):
+        global scrub_until
+        scrub_until = 0
         return self.previous_page
 
+    def nav_select(self):
+        global scrub_until
+        scrub_until = 0 if scrubbing() else time.time() + SCRUB_TIMEOUT
+        return self
+
+    def _turn(self, direction):
+        global scrub_until
+        if scrubbing():
+            seek(direction * SCRUB_SECONDS)
+            scrub_until = time.time() + SCRUB_TIMEOUT
+        else:
+            change_volume(direction * 5)
+        self._redraw()
+
     def nav_up(self):
-        change_volume(+5)
+        self._turn(+1)
 
     def nav_down(self):
-        change_volume(-5)
+        self._turn(-1)
 
     def nav_play(self):
         toggle_play()
+        self._redraw()
 
     def nav_next(self):
         next_track()
+        self._redraw()
 
     def nav_prev(self):
         prev_track()
+        self._redraw()

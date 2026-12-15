@@ -11,15 +11,53 @@ wifi_ssid = "Unknown"
 wifi_ip = ""
 wifi_host = ""
 
+screen_on = True
+
+def _backlight(on):
+    """Switch the LCD backlight (fbtft drives it via GPIO18). bl_power: 0 = on, 4 = off."""
+    import glob
+    for path in glob.glob("/sys/class/backlight/*/bl_power"):
+        try:
+            with open(path, "w") as f:
+                f.write("0" if on else "4")
+        except OSError:
+            subprocess.run(["sudo", "-n", "tee", path], input=b"0" if on else b"4",
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+BRIGHTNESS_FILE = os.path.expanduser("~/.config/hackpod/brightness")
+
+def load_brightness():
+    try:
+        with open(BRIGHTNESS_FILE) as f:
+            return max(5, min(100, int(f.read().strip())))
+    except (OSError, ValueError):
+        return 100
+
+def save_brightness(level):
+    os.makedirs(os.path.dirname(BRIGHTNESS_FILE), exist_ok=True)
+    with open(BRIGHTNESS_FILE, "w") as f:
+        f.write(str(level))
+
+def set_brightness(level):
+    """PWM the backlight via the clickwheel driver (it owns the GPIOs through pigpio)."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.sendto(bytes([max(0, min(100, int(level)))]), ("127.0.0.1", 9091))
+        s.close()
+    except OSError:
+        pass
+
 def screen_sleep():
     global screen_on
     screen_on = False
-    os.system('xset -display :0 dpms force off')
+    set_brightness(0)
+    _backlight(False)
 
 def screen_wake():
     global screen_on
     screen_on = True
-    os.system('xset -display :0 dpms force on')
+    _backlight(True)
+    set_brightness(load_brightness())
 
 def check_internet(request):
     global has_internet

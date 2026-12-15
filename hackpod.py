@@ -12,6 +12,7 @@ from apps.settings.subpages.settings_wifi import WifiPage, WifiFrame
 from apps.shared.hp_menupage import Rendering, MenuPage
 from apps.homepage.hp_homepage import StartFrame
 from apps.music.hp_music import MusicPage, NowPlayingFrame
+from apps.shared.hp_slider import SliderFrame
 from apps.system.hp_system import AboutPage, AboutFrame, RebootPage, ShutdownPage, power_action
 
 class tkinterApp(tk.Tk): 
@@ -41,7 +42,7 @@ class tkinterApp(tk.Tk):
    
         # iterating through a tuple consisting 
         # of the different page layouts 
-        for F in (StartFrame, WifiFrame, AboutFrame, NowPlayingFrame): 
+        for F in (StartFrame, WifiFrame, AboutFrame, NowPlayingFrame, SliderFrame): 
    
             frame = F(container, self) 
    
@@ -70,11 +71,24 @@ play_down_since = None
 shutting_down = False
 
  
+WAKE_GRACE_SECONDS = 0.5   # input right after waking only wakes, it doesn't scroll/select
+woke_at = 0
+
 def processInput(app, input, page):
-    global wheel_position, last_button, last_interaction
+    global wheel_position, last_button, last_interaction, woke_at
     position = input[2]
     button = input[0]
     button_state = input[1]
+    now = time.time()
+    if not sys_manager.screen_on:
+        sys_manager.screen_wake()
+        woke_at = now
+    if now - woke_at < WAKE_GRACE_SECONDS:
+        last_interaction = now
+        wheel_position = -1
+        if button_state == 0:
+            last_button = -1
+        return
     global play_down_since
     if button == PLAY_BUTTON:
         play_down_since = time.time() if button_state else None
@@ -119,10 +133,6 @@ def processInput(app, input, page):
         onPrevPressed()
         last_button = button
     
-    now = time.time()
-    if (now - last_interaction > SCREEN_TIMEOUT_SECONDS):
-        print("waking")
-        sys_manager.screen_wake()
     last_interaction = now
 
 def onKeyPress(event):
@@ -249,6 +259,9 @@ def render(app, render):
         render_about(app, render)
     elif (render.type == NOW_PLAYING_RENDER):
         render_now_playing(app, render)
+    elif (render.type == SLIDER_RENDER):
+        app.show_frame(SliderFrame)
+        app.frames[SliderFrame].update_slider(render)
 
 # Driver Code 
 app = tkinterApp() 
@@ -287,8 +300,11 @@ def app_main_loop():
             got_input = True
         loop_count += 1
         check_hold_to_shutdown()
+        if sys_manager.screen_on and time.time() - last_interaction > SCREEN_TIMEOUT_SECONDS:
+            sys_manager.screen_sleep()
         # Redraw right after input, otherwise only ~4x/s (live pages refresh themselves).
-        if loop_count >= 300 and (got_input or loop_count % 125 == 0):
+        # Nothing to draw while the backlight is off.
+        if loop_count >= 300 and sys_manager.screen_on and (got_input or loop_count % 125 == 0):
             render(app, page.render())
     except:
         pass
@@ -296,6 +312,7 @@ def app_main_loop():
         app.after(2, app_main_loop)
 
 app.bind('<KeyPress>', onKeyPress)
+sys_manager.screen_wake()   # backlight on at the saved brightness
 app.after(5, app_main_loop)
 
 app.mainloop()

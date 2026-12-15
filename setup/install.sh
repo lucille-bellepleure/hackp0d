@@ -146,6 +146,10 @@ sudo install -m 755 "$REPO_DIR/setup/hackpod-lcd-xconf" /usr/local/bin/hackpod-l
 echo 'SUBSYSTEM=="graphics", KERNEL=="fb[0-9]*", ATTR{name}=="fb_st7789v", SYMLINK+="fb_lcd", RUN+="/usr/local/bin/hackpod-lcd-xconf %k"' \
   | sudo tee /etc/udev/rules.d/99-hackpod-lcd.rules >/dev/null
 sudo /usr/local/bin/hackpod-lcd-xconf fb1   # default until the next boot
+# Screen sleep: let the app switch the backlight (bl_power) without sudo.
+# (Brightness itself is PWM on GPIO18, done by the clickwheel driver on UDP 9091.)
+echo 'SUBSYSTEM=="backlight", KERNEL=="fb_st7789v", RUN+="/bin/chgrp video /sys%p/bl_power", RUN+="/bin/chmod g+w /sys%p/bl_power"' \
+  | sudo tee /etc/udev/rules.d/98-hackpod-backlight.rules >/dev/null
 
 echo
 echo "==> Done. Remaining manual steps:"

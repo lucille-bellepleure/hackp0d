@@ -14,6 +14,9 @@
 #define CLOCK_PIN 23
 #define DATA_PIN 5   // GPIO25 is the LCD reset line
 #define HAPTIC_PIN 26
+#define BACKLIGHT_PIN 18  // LCD BL, hardware PWM0
+#define BRIGHTNESS_PORT 9091  // UDP in: 1 byte, 0-100 %
+#define BACKLIGHT_PWM_HZ 2000
 #define BIT_COUNT 32
 #define PORT 9090 
 #define MAXLINE 1024 
@@ -196,9 +199,23 @@ int main(void *args){
     gpioSetAlertFunc(CLOCK_PIN, onClockEdge);
     gpioSetAlertFunc(DATA_PIN, onDataEdge);
 
-    // Edges are handled by pigpio callbacks; just keep the process alive.
+    // Edges are handled by pigpio callbacks. The main thread just waits for
+    // backlight brightness requests from the UI (0 = off, 100 = full).
+    int blfd = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in bladdr;
+    memset(&bladdr, 0, sizeof(bladdr));
+    bladdr.sin_family = AF_INET;
+    bladdr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    bladdr.sin_port = htons(BRIGHTNESS_PORT);
+    if (blfd < 0 || bind(blfd, (const struct sockaddr *)&bladdr, sizeof(bladdr)) < 0) {
+        perror("brightness socket");
+        while(1) sleep(60);
+    }
     while(1) {
-        sleep(60);
+        unsigned char level;
+        if (recv(blfd, &level, 1, 0) != 1) continue;
+        if (level > 100) level = 100;
+        gpioHardwarePWM(BACKLIGHT_PIN, BACKLIGHT_PWM_HZ, level * 10000);
     }
     gpioTerminate();
 }
