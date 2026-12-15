@@ -68,6 +68,15 @@ python3 -m venv --system-site-packages "$VENV"
 "$VENV/bin/pip" install --upgrade pip
 "$VENV/bin/pip" install -r "$REPO_DIR/requirements.txt"
 
+# ---------------------------------------------------------------- boot log on the LCD
+echo "==> Showing boot log on the LCD in the theme colour"
+sudo systemctl disable --now hackpod-splash.service 2>/dev/null || true
+sudo rm -f /etc/systemd/system/hackpod-splash.service
+read -r ACCENT BACKGROUND <<EOF2
+$(cd "$REPO_DIR" && "$VENV/bin/python" -c 'import theme; print(theme.ACCENT, theme.BACKGROUND)')
+EOF2
+sudo "$REPO_DIR/setup/set_console_color.sh" "$ACCENT" "$BACKGROUND"
+
 # ---------------------------------------------------------------- UI autostart
 # Console autologin on tty1 -> startx -> hackpod.py
 echo "==> Configuring UI autostart"

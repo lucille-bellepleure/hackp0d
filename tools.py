@@ -1,6 +1,13 @@
 from PIL import ImageTk, Image
 from config import *
 
+def tint(img, color):
+    """Recolour every visible pixel of an RGBA icon to `color` (e.g. '#FFB000')."""
+    img = img.convert("RGBA")
+    solid = Image.new("RGBA", img.size, color)
+    solid.putalpha(img.split()[-1])
+    return solid
+
 def flattenAlpha(img):
     global SCALE
     [img_w, img_h] = img.size

@@ -11,6 +11,7 @@ from apps.settings.hp_settings import SettingsPage
 from apps.settings.subpages.settings_wifi import WifiPage, WifiFrame
 from apps.shared.hp_menupage import Rendering, MenuPage
 from apps.homepage.hp_homepage import StartFrame
+from apps.system.hp_system import AboutPage, AboutFrame, RebootPage, ShutdownPage, power_action
 
 class tkinterApp(tk.Tk): 
       
@@ -39,7 +40,7 @@ class tkinterApp(tk.Tk):
    
         # iterating through a tuple consisting 
         # of the different page layouts 
-        for F in (StartFrame, WifiFrame): 
+        for F in (StartFrame, WifiFrame, AboutFrame): 
    
             frame = F(container, self) 
    
@@ -57,6 +58,15 @@ class tkinterApp(tk.Tk):
         frame.tkraise() 
 
 # Scrollwheel stuff
+wheel_position = -1
+last_button = -1
+last_interaction = time.time()
+
+# Hold PLAY this long to shut down (like a real iPod)
+PLAY_BUTTON = 10
+HOLD_TO_SHUTDOWN_SECONDS = 3
+play_down_since = None
+shutting_down = False
 
  
 def processInput(app, input, page):
@@ -64,6 +74,9 @@ def processInput(app, input, page):
     position = input[2]
     button = input[0]
     button_state = input[1]
+    global play_down_since
+    if button == PLAY_BUTTON:
+        play_down_since = time.time() if button_state else None
     if button == 29 and button_state == 0:
         wheel_position = -1
     elif wheel_position == -1:
@@ -175,7 +188,10 @@ class RootPage(MenuPage):
     def __init__(self, previous_page):
         super().__init__("hackP0dR00t", previous_page, has_sub_page=True)
         self.pages = [
-            SettingsPage(self)
+            SettingsPage(self),
+            AboutPage(self),
+            RebootPage(self),
+            ShutdownPage(self),
         ]
         self.index = 0
         self.page_start = 0
@@ -208,11 +224,20 @@ def render_wifi(app, wifi_render):
     app.show_frame(WifiFrame)
     wifi_render.subscribe(app, update_wifi)
 
+def update_about():
+    app.frames[AboutFrame].update_info()
+
+def render_about(app, about_render):
+    app.show_frame(AboutFrame)
+    about_render.subscribe(app, update_about)
+
 def render(app, render):
     if (render.type == MENU_RENDER_TYPE):
         render_menu(app, render)
     elif (render.type == WIFI_RENDER):
         render_wifi(app, render)
+    elif (render.type == ABOUT_RENDER):
+        render_about(app, render)
 
 # Driver Code 
 app = tkinterApp() 
@@ -229,6 +254,16 @@ loop_count = 0
 
 page = RootPage(None)
 
+def check_hold_to_shutdown():
+    global page, shutting_down
+    if shutting_down or play_down_since is None:
+        return
+    if time.time() - play_down_since >= HOLD_TO_SHUTDOWN_SECONDS:
+        shutting_down = True
+        page.render().unsubscribe()
+        page = power_action("poweroff")
+        render(app, page.render())
+
 def app_main_loop():
     global app, page, loop_count, last_interaction, screen_on
 
@@ -238,6 +273,7 @@ def app_main_loop():
             data = socket.recv(128)
             processInput(app, data, page)
         loop_count += 1
+        check_hold_to_shutdown()
         if (loop_count >= 300):
             # print('start render')
           render(app, page.render())
@@ -249,4 +285,5 @@ def app_main_loop():
 
 app.bind('<KeyPress>', onKeyPress)
 app.after(5, app_main_loop)
+
 app.mainloop()

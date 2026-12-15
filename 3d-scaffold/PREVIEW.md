@@ -18,7 +18,7 @@
  50 │   ╱    [•] [•] [•] [•]   ╱ │
     │ ╱      Vent Holes      ╱   │
  60 │╱                      ╱    │
-    ├─── PowerBoost ───┬────┘    │
+    ├─── LiPoRider ────┬────┘    │
  70 │    (36x22mm)     │         │
     │ [•]           [•]│         │
  80 │                  │         │
@@ -53,7 +53,7 @@ Effect:    Uses iPod height (92mm) for length accommodation
 RPi Zero:     4× M2.5 posts with 58x23mm spacing
 Display:      Corner clips on PCB edges
 Battery:      Side retention clips
-PowerBoost:   4× M2 corner posts
+LiPo Rider:   4× low M2 standoffs
 ```
 
 ## 🌬️ Ventilation System
@@ -70,7 +70,7 @@ Ventilation Pattern (over RPi CPU area):
 
 ```
 1. Display → RPi:      2mm wide channel, 15mm length
-2. PowerBoost → All:   Power distribution channels
+2. LiPo Rider → Pi:    Power channel (keep short)
 3. ClickWheel → RPi:   8-pin flat cable routing
 4. Through-ribs:       4×12mm cable pass-through holes
 ```
@@ -92,8 +92,8 @@ Horizontal Ribs (strength without blocking airflow):
 |--------------|----------------|-------------|-----------|
 | RPi Zero     | 65.2×30.2×5mm  | 65×30×5mm   | 0.2mm     |
 | Display      | 60.2×30.2×3mm  | 60×30×3mm   | 0.2mm     |  
-| Battery      | 50.2×30.2×5mm  | 50×30×5mm   | 0.2mm     |
-| PowerBoost   | 36.2×22.2×7mm  | 36×22×7mm   | 0.2mm     |
+| Battery      | 50.2×34.2×6mm  | 50×34×6mm   | 0.2mm     |
+| LiPo Rider+  | 41.2×25.2×6mm  | 41×25×6mm   | 0.2mm     |
 
 ## 🎯 Critical Dimensions Check
 
@@ -140,7 +140,7 @@ Material usage: ~15g PLA
 
 ```
 1. Print scaffold
-2. Install PowerBoost (M2 screws)
+2. Install LiPo Rider Plus (M2 screws)
 3. Install Battery (slide into clips)
 4. Install RPi Zero (M2.5 screws)  
 5. Install Display (snap into clips)

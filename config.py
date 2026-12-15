@@ -1,8 +1,11 @@
 from sys import platform
 
-SPOT_GREEN = "#1DB954"
-SPOT_BLACK = "#000000"
-SPOT_WHITE = "#FFFFFF"
+from theme import ACCENT, BACKGROUND, SECONDARY
+
+# Names kept from the original green theme; values come from the chosen theme.
+SPOT_GREEN = ACCENT       # accent: text, highlight bar, icons
+SPOT_BLACK = BACKGROUND   # background (and text on the highlight bar)
+SPOT_WHITE = SECONDARY    # secondary text
 SPOT_RED = "#D30000"
 
 SCALE = 0.15
@@ -28,6 +31,7 @@ LINE_TITLE = 2
 MENU_RENDER_TYPE = 0
 ETH_PRICE_RENDER = 3
 WIFI_RENDER = 1
+ABOUT_RENDER = 4
 
 UP_KEY_CODE = 8255233 if platform == "darwin" else 116 
 DOWN_KEY_CODE = 8320768 if platform == "darwin" else 111

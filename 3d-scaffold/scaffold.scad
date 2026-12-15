@@ -6,7 +6,7 @@
  * - Raspberry Pi Zero 2 W
  * - 2" Waveshare 320x240 display  
  * - LiPo battery
- * - Powerboost 1000C
+ * - Seeed LiPo Rider Plus (charger + 5V boost)
  * - Clickwheel connector space
  */
 
@@ -33,15 +33,18 @@ display_thickness = 3; // mm (PCB + components)
 display_screen_width = 49.5;  // actual screen area
 display_screen_height = 37.1; // actual screen area
 
-// Battery - LiPo (parametric)
+// Battery - LiPo 603450 (6.0 x 34 x 50 mm, ~1000 mAh)
 battery_length = 50;   // mm
-battery_width = 30;    // mm
-battery_thickness = 5; // mm
+battery_width = 34;    // mm
+battery_thickness = 6; // mm
 
-// Powerboost 1000C - Adafruit
-powerboost_length = 36; // mm
-powerboost_width = 22;  // mm
-powerboost_thickness = 7; // mm (with components)
+// Seeed LiPo Rider Plus (106990290) - 25 x 41 mm per Seeed
+// MEASURE: thickness incl. USB-C + switch, and mounting-hole inset
+rider_length = 41;       // mm
+rider_width = 25;        // mm
+rider_thickness = 6;     // mm (with USB-C receptacle and slide switch) - verify
+rider_hole_inset = 2.5;  // mm from board edge to hole centre - verify
+rider_hole_diameter = 2.2; // M2
 
 // Clickwheel connector
 clickwheel_cable_width = 8;  // 8-pin flat cable
@@ -74,10 +77,10 @@ battery_x = (ipod_width - battery_length) / 2;
 battery_y = 2;
 battery_z = wall_thickness;
 
-// Powerboost next to battery
-powerboost_x = 2;
-powerboost_y = battery_y + battery_width + 2;
-powerboost_z = wall_thickness;
+// LiPo Rider Plus next to battery (keep power wires to the Pi short)
+rider_x = 2;
+rider_y = battery_y + battery_width + 2;
+rider_z = wall_thickness;
 
 // ====== MAIN SCAFFOLD STRUCTURE ======
 
@@ -128,11 +131,11 @@ module component_clearances() {
           battery_width + mounting_tolerance,
           wall_thickness + 0.2]);
     
-    // Powerboost clearance
-    translate([powerboost_x - mounting_tolerance/2,
-               powerboost_y - mounting_tolerance/2, 0])
-    cube([powerboost_length + mounting_tolerance,
-          powerboost_width + mounting_tolerance,
+    // LiPo Rider Plus clearance
+    translate([rider_x - mounting_tolerance/2,
+               rider_y - mounting_tolerance/2, 0])
+    cube([rider_length + mounting_tolerance,
+          rider_width + mounting_tolerance,
           wall_thickness + 0.2]);
           
     // Clickwheel cable area
@@ -152,8 +155,8 @@ module component_mounts() {
     // Battery retention clips
     battery_retention_clips();
     
-    // Powerboost mounting posts
-    powerboost_mounting_posts();
+    // LiPo Rider Plus mounting posts
+    rider_mounting_posts();
 }
 
 module rpi_mounting_posts() {
@@ -207,15 +210,17 @@ module battery_retention_clips() {
     }
 }
 
-module powerboost_mounting_posts() {
-    // Simple posts for Powerboost 1000C (typical 4 corner holes)
-    translate([powerboost_x, powerboost_y, wall_thickness]) {
-        for (x = [2, powerboost_length - 2]) {
-            for (y = [2, powerboost_width - 2]) {
+module rider_mounting_posts() {
+    // Short standoffs under the LiPo Rider Plus' 4 corner holes.
+    // Posts are low (board sits on them); the solder pads on the back stay clear.
+    post_h = 2;
+    translate([rider_x, rider_y, wall_thickness]) {
+        for (x = [rider_hole_inset, rider_length - rider_hole_inset]) {
+            for (y = [rider_hole_inset, rider_width - rider_hole_inset]) {
                 translate([x, y, 0]) {
                     difference() {
-                        cylinder(h = powerboost_thickness + 1, d = 4);
-                        cylinder(h = powerboost_thickness + 1, d = 2.2); // M2 hole
+                        cylinder(h = post_h, d = 4);
+                        cylinder(h = post_h + 0.1, d = rider_hole_diameter);
                     }
                 }
             }
@@ -249,8 +254,8 @@ module cable_routing() {
     translate([display_x + display_width/2 - 1, display_y, wall_thickness])
     cube([2, 15, 1.5]); // shallow channel
     
-    // Power routing from powerboost to components
-    translate([powerboost_x + powerboost_length/2 - 1, powerboost_y, wall_thickness])
+    // Power routing from LiPo Rider Plus to the Pi (keep short)
+    translate([rider_x + rider_length/2 - 1, rider_y, wall_thickness])
     cube([2, 20, 1.5]);
     
     // Clickwheel cable routing to RPi
@@ -313,9 +318,9 @@ module show_component_outlines() {
     translate([battery_x, battery_y, wall_thickness + 1])
     color("red", 0.3) cube([battery_length, battery_width, battery_thickness]);
     
-    // Powerboost
-    translate([powerboost_x, powerboost_y, wall_thickness + 1])
-    color("purple", 0.3) cube([powerboost_length, powerboost_width, powerboost_thickness]);
+    // LiPo Rider Plus
+    translate([rider_x, rider_y, wall_thickness + 1])
+    color("purple", 0.3) cube([rider_length, rider_width, rider_thickness]);
 }
 
 // ====== PRINT PARAMETERS ======

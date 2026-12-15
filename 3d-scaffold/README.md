@@ -25,12 +25,13 @@ Een parametrisch OpenSCAD ontwerp voor een interne scaffold/frame voor de hackp0
 - **Mounting:** Corner clips voor PCB bevestiging
 
 #### 3. LiPo Batterij
-- **Afmetingen:** 50×30×5mm (parametrisch instelbaar)
+- **Type:** 603450 (~1000 mAh)
+- **Afmetingen:** 50×34×6mm (parametrisch instelbaar)
 - **Positie:** Onderaan gecentreerd
 - **Mounting:** Zijdelingse retention clips
 
-#### 4. Powerboost 1000C (Adafruit)
-- **Afmetingen:** 36×22×7mm
+#### 4. Seeed LiPo Rider Plus
+- **Afmetingen:** 41×25mm, ~6mm hoog met USB-C (dikte en gat-positie nog nameten)
 - **Positie:** Naast batterij
 - **Mounting:** 4× M2 corner posts
 
@@ -55,7 +56,7 @@ display_width = 60;     // mm
 - **RPi Zero:** 4× mounting posts met M2.5 gaten
 - **Display:** Corner clip systeem voor PCB
 - **Batterij:** Side retention clips
-- **Powerboost:** 4× M2 mounting posts
+- **LiPo Rider Plus:** 4× lage M2 standoffs (2mm)
 
 ### Ventilatie Systeem
 - Grid van 3mm ventilatie gaten boven CPU gebied van RPi
@@ -64,7 +65,7 @@ display_width = 60;     // mm
 
 ### Kabel Management
 - **Display → RPi:** Dedicated routing kanaal
-- **Power routing:** Van Powerboost naar componenten  
+- **Power routing:** Van LiPo Rider Plus naar de Pi (kort houden)  
 - **Clickwheel:** Routing kanaal van connector naar RPi
 - **Structural ribs:** Met cable pass-through gaten
 
@@ -144,7 +145,7 @@ Uncomment de `%show_component_outlines();` regel voor translucente component vis
 - [x] RPi Zero 2 W - diagonale mounting met ventilatie
 - [x] 2" Waveshare Display - corner clip mounting
 - [x] LiPo Batterij - side retention systeem
-- [x] Powerboost 1000C - 4-point mounting
+- [x] Seeed LiPo Rider Plus - 4-point mounting
 - [x] Clickwheel connector - dedicated cable space
 - [x] Kabel routing kanalen
 - [x] Structurele ribs voor sterkte
