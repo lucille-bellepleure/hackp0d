@@ -177,6 +177,23 @@ FAST_RECONNECT_SECONDS = 180      # after start: try the last device every check
 SLOW_RECONNECT_SECONDS = 60       # ...then once a minute
 LAST_DEVICE_FILE = os.path.expanduser("~/.config/hackpod/bt-last")
 user_disconnected = set()         # MACs the user disconnected on purpose: don't auto-reconnect
+maxed = set()                     # MACs whose output volume we already set to 100% this connection
+
+
+def _max_volume(mac):
+    """Volume is controlled in the hackpod (mpd); keep the Bluetooth sink itself at 100%.
+    WirePlumber restores its own saved level (often 40%), so set it on every connect."""
+    node = "bluez_output." + mac.replace(":", "_")
+    status = subprocess.run(["wpctl", "status"], capture_output=True, text=True, timeout=10).stdout
+    for line in status.split("Sinks:", 1)[-1].split("Sources:", 1)[0].splitlines():
+        m = re.search(r"(\d+)\. ", line)
+        if not m:
+            continue
+        info = subprocess.run(["wpctl", "inspect", m.group(1)], capture_output=True, text=True, timeout=10).stdout
+        if node in info:
+            subprocess.run(["wpctl", "set-volume", m.group(1), "1.0"], timeout=10)
+            return True
+    return False
 
 
 def _load_last():
@@ -216,11 +233,15 @@ def _audio_watchdog():
                 if d.name in sinks:
                     _save_last(d.mac)
                     user_disconnected.discard(d.mac)
+                    if d.mac not in maxed and _max_volume(d.mac):
+                        maxed.add(d.mac)
+                        _wlog("output volume 100% for", d.name)
                 else:
                     _wlog("no audio sink for", d.name, "- reconnecting")
                     _ctl("disconnect", d.mac)
                     time.sleep(3)
                     _ctl("connect", d.mac, timeout=40)
+            maxed.intersection_update(d.mac for d in audio)   # forget devices that left
             last = _load_last()
             if audio or not last or last in user_disconnected:
                 continue

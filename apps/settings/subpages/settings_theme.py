@@ -42,4 +42,4 @@ class ThemePage(MenuPage):
         subprocess.run(["sudo", "-n", script, accent, background],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         # Colours are read once at startup: restart the app in place.
-        os.execv(sys.executable, [sys.executable] + sys.argv)
+        os.execv(sys.executable, sys.orig_argv)   # keep interpreter flags like -u
