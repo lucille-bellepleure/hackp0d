@@ -1,0 +1,232 @@
+# Bluetooth settings for the hackP0d: find, pair, pick and forget speakers/headphones.
+#
+# Everything goes through `bluetoothctl` in a background thread so the wheel never
+# freezes; the pages only read the shared state and redraw ~4x per second.
+import re
+import subprocess
+import threading
+import time
+
+from apps.shared.hp_listpage import Entry, DynamicListPage
+
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+MAC = re.compile(r"Device ([0-9A-F:]{17}) ?(.*)")
+SCAN_SECONDS = 20
+REFRESH_SECONDS = 3
+STATUS_SECONDS = 5
+
+
+def _ctl(*args, timeout=30):
+    try:
+        out = subprocess.run(["bluetoothctl", *args], capture_output=True, text=True, timeout=timeout)
+        return ANSI.sub("", out.stdout + out.stderr)
+    except Exception:
+        return ""
+
+
+def _macs(*args):
+    return [m.group(1) for m in (MAC.search(l) for l in _ctl("devices", *args).splitlines()) if m]
+
+
+class Device():
+    def __init__(self, mac, info):
+        self.mac = mac
+        self.name = info.get("Name") or info.get("Alias") or mac
+        self.has_name = "Name" in info
+        self.paired = info.get("Paired") == "yes"
+        self.connected = info.get("Connected") == "yes"
+        icon = info.get("Icon", "")
+        self.audio = icon.startswith("audio") or "Audio Sink" in info.get("_uuids", "")
+
+
+def _device(mac):
+    info, uuids = {}, []
+    for line in _ctl("info", mac).splitlines():
+        key, _, value = line.strip().partition(":")
+        if key == "UUID":
+            uuids.append(value)
+        elif value and key not in info:
+            info[key] = value.strip()
+    info["_uuids"] = " ".join(uuids)
+    return Device(mac, info)
+
+
+class BluetoothState():
+    """Shared, thread-safe view of the adapter, refreshed in the background."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.powered = None
+        self.devices = []
+        self.busy = None              # e.g. "Connecting..." while an action runs
+        self.scanning = False
+        self.message = None
+        self.message_time = 0
+        self.last_refresh = 0
+        self.refreshing = False
+
+    # -- reading
+    def header(self, default):
+        if self.busy:
+            return self.busy
+        if self.message and time.time() - self.message_time < STATUS_SECONDS:
+            return self.message
+        return default
+
+    def maybe_refresh(self):
+        if self.refreshing or self.busy or time.time() - self.last_refresh < REFRESH_SECONDS:
+            return
+        self.refreshing = True
+        threading.Thread(target=self._refresh, daemon=True).start()
+
+    def _refresh(self):
+        try:
+            powered = "Powered: yes" in _ctl("show")
+            devices = [_device(mac) for mac in _macs()]
+            with self.lock:
+                self.powered = powered
+                self.devices = devices
+        finally:
+            self.last_refresh = time.time()
+            self.refreshing = False
+
+    def paired(self):
+        return sorted((d for d in self.devices if d.paired), key=lambda d: (not d.connected, d.name.lower()))
+
+    def found(self):
+        new = [d for d in self.devices if not d.paired and d.has_name]
+        return sorted(new, key=lambda d: (not d.audio, d.name.lower()))
+
+    # -- actions (each runs in its own thread)
+    def _run(self, busy, work):
+        if self.busy:
+            return
+        self.busy = busy
+
+        def go():
+            try:
+                result = work()
+            except Exception:
+                result = "Failed"
+            self._refresh()
+            self.message, self.message_time = result, time.time()
+            self.busy = None
+        threading.Thread(target=go, daemon=True).start()
+
+    def power_on(self):
+        def work():
+            subprocess.run(["sudo", "-n", "rfkill", "unblock", "bluetooth"], capture_output=True)
+            ok = "succeeded" in _ctl("power", "on")
+            return "Bluetooth on" if ok else "Could not turn on"
+        self._run("Turning on...", work)
+
+    def scan(self):
+        if self.scanning:
+            return
+        self.scanning = True
+
+        def go():
+            try:
+                _ctl("power", "on")
+                # Speakers/headphones are classic Bluetooth; skip the BLE noise.
+                out = _ctl("--timeout", str(SCAN_SECONDS), "scan", "bredr", timeout=SCAN_SECONDS + 10)
+                if "Invalid" in out or "not available" in out:
+                    _ctl("--timeout", str(SCAN_SECONDS), "scan", "on", timeout=SCAN_SECONDS + 10)
+            finally:
+                self.scanning = False
+                self._refresh()
+        threading.Thread(target=go, daemon=True).start()
+
+    def _connect_only(self, device):
+        # One audio output at a time: drop whatever else is connected first.
+        for other in self.devices:
+            if other.connected and other.mac != device.mac:
+                _ctl("disconnect", other.mac)
+        out = _ctl("connect", device.mac, timeout=40)
+        return "Connection successful" in out or _device(device.mac).connected
+
+    def connect(self, device):
+        self._run("Connecting...",
+                  lambda: "Connected" if self._connect_only(device) else "Could not connect")
+
+    def pair(self, device):
+        def work():
+            _ctl("scan", "off")
+            out = _ctl("pair", device.mac, timeout=40)
+            if "Pairing successful" not in out and "AlreadyExists" not in out \
+                    and not _device(device.mac).paired:
+                return "Pairing failed"
+            _ctl("trust", device.mac)
+            return "Connected" if self._connect_only(device) else "Paired"
+        self._run("Pairing...", work)
+
+    def disconnect(self, device):
+        self._run("Disconnecting...", lambda: (_ctl("disconnect", device.mac), "Disconnected")[1])
+
+    def forget(self, device):
+        self._run("Forgetting...", lambda: (_ctl("remove", device.mac), "Forgotten")[1])
+
+
+STATE = BluetoothState()
+
+
+def _label(device):
+    return ("✓ " if device.connected else "   ") + device.name
+
+
+class DevicePage(DynamicListPage):
+    def __init__(self, previous_page, device):
+        self.device = device
+        super().__init__(device.name, previous_page)
+
+    def build(self):
+        d = next((x for x in STATE.devices if x.mac == self.device.mac), self.device)
+        self.header = STATE.header(d.name)
+        first = (Entry("Disconnect", lambda p: (STATE.disconnect(d), p.previous_page)[1], has_sub_page=False)
+                 if d.connected else
+                 Entry("Connect", lambda p: (STATE.connect(d), p.previous_page)[1], has_sub_page=False))
+        return [first, Entry("Forget", lambda p: (STATE.forget(d), p.previous_page)[1], has_sub_page=False)]
+
+    def render(self):
+        STATE.maybe_refresh()
+        return super().render()
+
+
+class ScanPage(DynamicListPage):
+    """Lists devices that are not paired yet; selecting one pairs and connects it."""
+    def __init__(self, previous_page):
+        STATE.scan()
+        super().__init__("Searching...", previous_page)
+
+    def build(self):
+        self.header = STATE.header("Searching..." if STATE.scanning else "New devices")
+        found = STATE.found()
+        entries = [Entry(d.name, lambda p, d=d: (STATE.pair(d), p.previous_page)[1], has_sub_page=False)
+                   for d in found]
+        if not STATE.scanning:
+            entries.append(Entry("Search again", lambda p: STATE.scan(), has_sub_page=False))
+        elif not found:
+            entries.append(Entry("Put speaker in", has_sub_page=False, is_title=True))
+            entries.append(Entry("pairing mode", has_sub_page=False, is_title=True))
+        return entries
+
+    def render(self):
+        STATE.maybe_refresh()
+        return super().render()
+
+
+class BluetoothPage(DynamicListPage):
+    def __init__(self, previous_page):
+        super().__init__("Bluetooth", previous_page)
+        STATE.maybe_refresh()
+
+    def build(self):
+        self.header = STATE.header("Bluetooth")
+        if STATE.powered is False:
+            return [Entry("Turn Bluetooth on", lambda p: STATE.power_on(), has_sub_page=False)]
+        entries = [Entry("Find new devices", lambda p: ScanPage(p))]
+        entries += [Entry(_label(d), lambda p, d=d: DevicePage(p, d)) for d in STATE.paired()]
+        return entries
+
+    def render(self):
+        STATE.maybe_refresh()
+        return super().render()

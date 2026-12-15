@@ -3,12 +3,14 @@
 from apps.shared.hp_menupage import MenuPage
 from apps.settings.subpages.settings_wifi import WifiPage, WifiCommand
 from apps.settings.subpages.settings_theme import ThemePage
+from apps.settings.subpages.settings_bluetooth import BluetoothPage
 
 class SettingsPage(MenuPage):
     def __init__(self, previous_page):
         super().__init__("Settings", previous_page, has_sub_page=True)
         self.pages = [
             WifiPage(self, "Wi-Fi", WifiCommand()),
+            BluetoothPage(self),
             ThemePage(self),
         ]
         self.index = 0

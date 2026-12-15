@@ -6,7 +6,8 @@ import subprocess
 import tkinter as tk
 
 from config import *
-from apps.shared.hp_menupage import MenuPage, Rendering
+from apps.shared.hp_menupage import Rendering
+from apps.shared.hp_listpage import Entry, ListPage, InfoPage
 
 MPD_HOST, MPD_PORT = "127.0.0.1", 6600
 
@@ -118,39 +119,6 @@ def start_sync():
 
 
 # ---------------------------------------------------------------- menu pages
-
-class Entry():
-    def __init__(self, header, action=None, has_sub_page=True, is_title=False):
-        self.header = header
-        self.action = action          # action(page) -> page to show, or None to stay
-        self.has_sub_page = has_sub_page
-        self.is_title = is_title
-
-
-class ListPage(MenuPage):
-    """A menu whose entries are built when the page is opened."""
-    def __init__(self, header, previous_page, entries):
-        super().__init__(header, previous_page, has_sub_page=True)
-        self.entries = entries or [Entry("(nothing here yet)", has_sub_page=False, is_title=True)]
-
-    def total_size(self):
-        return len(self.entries)
-
-    def page_at(self, index):
-        return self.entries[index]
-
-    def nav_select(self):
-        entry = self.entries[self.index]
-        if entry.action is None:
-            return self
-        return entry.action(self) or self
-
-
-class InfoPage(ListPage):
-    def __init__(self, header, previous_page, lines):
-        super().__init__(header, previous_page,
-                         [Entry(text, has_sub_page=False, is_title=True) for text in lines])
-
 
 def _offline(previous):
     return InfoPage("Music", previous, ["Music service", "is not running"])

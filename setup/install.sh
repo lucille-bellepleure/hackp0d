@@ -30,7 +30,7 @@ sudo apt-get install -y \
   wireless-tools \
   mpd mpc rclone \
   redis-server \
-  bluez pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth
+  bluez rfkill pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth
 
 # ---------------------------------------------------------------- pigpio
 # click.c links against the pigpio C library directly.
@@ -108,7 +108,8 @@ xset s noblank
 xset dpms 0 0 0
 unclutter -idle 0 -root &
 cd "$REPO_DIR"
-exec "$VENV/bin/python" hackpod.py
+mkdir -p "\$HOME/.cache/hackpod"
+exec "$VENV/bin/python" -u hackpod.py >>"\$HOME/.cache/hackpod/app.log" 2>&1
 EOF
 chmod +x "$APP_HOME/.xinitrc"
 
@@ -119,6 +120,8 @@ grep -qxF "$PROFILE_LINE" "$APP_HOME/.bash_profile" || echo "$PROFILE_LINE" >> "
 # ---------------------------------------------------------------- bluetooth audio
 echo "==> Enabling Bluetooth audio (PipeWire)"
 sudo systemctl enable --now bluetooth
+sudo rfkill unblock bluetooth || true   # the radio ships soft-blocked
+bluetoothctl power on || true
 sudo loginctl enable-linger "$APP_USER"
 
 # ---------------------------------------------------------------- display
@@ -148,5 +151,5 @@ EOF
 echo
 echo "==> Done. Remaining manual steps:"
 echo "  - Create $REPO_DIR/gpt/.env with your Spotify credentials if you use gpt/."
-echo "  - Pair headphones:  bluetoothctl  -> scan on / pair XX:XX / trust XX:XX / connect XX:XX"
+echo "  - Pair headphones/speakers: Settings -> Bluetooth -> Find new devices"
 echo "  - Reboot:  sudo reboot"
