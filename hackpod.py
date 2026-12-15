@@ -277,6 +277,10 @@ socket_list = [sock]
 loop_count = 0
 
 page = RootPage(None)
+# After a reboot mpd restores the last song (paused): open Now Playing on it.
+from apps.music import hp_music
+if hp_music.now_playing()[1]:
+    page = hp_music.NowPlayingPage(page.pages[0])   # MENU -> Music -> main menu
 
 def check_hold_to_shutdown():
     global page, shutting_down

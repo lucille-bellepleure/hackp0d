@@ -2,6 +2,7 @@
 // gcc -Wall -pthread -o click click.c -lpigpio -lrt
 
 #include <pigpio.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h> 
@@ -43,7 +44,24 @@ uint8_t recording = 0;
 // indicates whether the data pin is high or low
 uint8_t dataBit = 1;
 uint8_t lastPosition = 255;
-int hapticWaveId = -1;
+volatile int hapticOn = 0;
+
+void onStopSignal(int sig) {
+    gpioTerminate();
+    exit(0);
+}
+
+// Called every 10 ms by pigpio: end a haptic pulse that was started by hapticPulse().
+void hapticOff(void) {
+    if (hapticOn && --hapticOn == 0) {
+        gpioWrite(HAPTIC_PIN, 0);
+    }
+}
+
+void hapticPulse(void) {
+    gpioWrite(HAPTIC_PIN, 1);
+    hapticOn = 1;   // off at the next timer tick (<= 10 ms)
+}
 
 char buttons[] = { 
     CENTER_BUTTON_BIT, 
@@ -99,9 +117,7 @@ void sendPacket() {
     uint8_t wheelPosition = (bits >> 16) & 0xFF;
     // send haptics every other position. too sensitive otherwise
     if (wheelPosition != lastPosition && wheelPosition % 2 == 0) {
-        if (hapticWaveId != -1) {
-            gpioWaveTxSend(hapticWaveId, PI_WAVE_MODE_ONE_SHOT);
-        }
+        hapticPulse();
         lastPosition = wheelPosition;
     }
     buffer[WHEEL_POSITION_INDEX] = wheelPosition;
@@ -177,23 +193,16 @@ int main(void *args){
     if (gpioInitialise() < 0) {
        exit(1);
     }
+    // pigpio installs its own signal handlers; make SIGTERM/SIGINT stop us cleanly
+    // (the main thread blocks in recv() below, so systemd would otherwise hang).
+    gpioSetSignalFunc(SIGTERM, onStopSignal);
+    gpioSetSignalFunc(SIGINT, onStopSignal);
 
-    // haptic waveform - just a simple on-off pulse
+    // Haptic pulse: plain GPIO high, switched off again by a 10 ms timer. (A DMA wave
+    // used to do this, but waves disturb the hardware PWM that dims the backlight.)
     gpioSetMode(HAPTIC_PIN, PI_OUTPUT);
-    gpioPulse_t pulse[2];
-    pulse[0].gpioOn = (1<<HAPTIC_PIN);
-    pulse[0].gpioOff = 0;
-    pulse[0].usDelay = 8000;
-
-    pulse[1].gpioOn = 0;
-    pulse[1].gpioOff = (1<<HAPTIC_PIN);
-    pulse[1].usDelay = 2000;
-
-    gpioWaveAddNew();
-
-    gpioWaveAddGeneric(2, pulse);
-
-    hapticWaveId = gpioWaveCreate();
+    gpioWrite(HAPTIC_PIN, 0);
+    gpioSetTimerFunc(0, 10, hapticOff);
     gpioSetPullUpDown(CLOCK_PIN, PI_PUD_UP);
     gpioSetPullUpDown(DATA_PIN, PI_PUD_UP);
     gpioSetAlertFunc(CLOCK_PIN, onClockEdge);

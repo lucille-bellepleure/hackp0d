@@ -123,6 +123,8 @@ sudo systemctl enable --now bluetooth
 sudo rfkill unblock bluetooth || true   # the radio ships soft-blocked
 bluetoothctl power on || true
 sudo loginctl enable-linger "$APP_USER"
+mkdir -p "$APP_HOME/.config/wireplumber/wireplumber.conf.d"
+cp "$REPO_DIR/setup/audio/51-hackpod-bluetooth.conf" "$APP_HOME/.config/wireplumber/wireplumber.conf.d/"
 
 # ---------------------------------------------------------------- display
 # Waveshare 2inch LCD Module (ST7789V, 240x320, SPI0 CE0)

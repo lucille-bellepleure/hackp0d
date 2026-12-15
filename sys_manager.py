@@ -38,8 +38,12 @@ def save_brightness(level):
     with open(BRIGHTNESS_FILE, "w") as f:
         f.write(str(level))
 
+def _log(msg):
+    print(time.strftime("%H:%M:%S"), "[screen]", msg, flush=True)
+
 def set_brightness(level):
     """PWM the backlight via the clickwheel driver (it owns the GPIOs through pigpio)."""
+    _log(f"brightness {level}")
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.sendto(bytes([max(0, min(100, int(level)))]), ("127.0.0.1", 9091))
@@ -50,12 +54,14 @@ def set_brightness(level):
 def screen_sleep():
     global screen_on
     screen_on = False
+    _log("sleep")
     set_brightness(0)
     _backlight(False)
 
 def screen_wake():
     global screen_on
     screen_on = True
+    _log("wake")
     _backlight(True)
     set_brightness(load_brightness())
 

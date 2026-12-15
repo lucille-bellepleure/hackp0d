@@ -2,6 +2,7 @@
 #
 # Everything goes through `bluetoothctl` in a background thread so the wheel never
 # freezes; the pages only read the shared state and redraw ~4x per second.
+import os
 import re
 import subprocess
 import threading
@@ -145,6 +146,7 @@ class BluetoothState():
         return "Connection successful" in out or _device(device.mac).connected
 
     def connect(self, device):
+        user_disconnected.discard(device.mac)
         self._run("Connecting...",
                   lambda: "Connected" if self._connect_only(device) else "Could not connect")
 
@@ -160,13 +162,80 @@ class BluetoothState():
         self._run("Pairing...", work)
 
     def disconnect(self, device):
+        user_disconnected.add(device.mac)
         self._run("Disconnecting...", lambda: (_ctl("disconnect", device.mac), "Disconnected")[1])
 
     def forget(self, device):
+        user_disconnected.add(device.mac)
         self._run("Forgetting...", lambda: (_ctl("remove", device.mac), "Forgotten")[1])
 
 
 STATE = BluetoothState()
+
+AUDIO_CHECK_SECONDS = 20
+FAST_RECONNECT_SECONDS = 180      # after start: try the last device every check...
+SLOW_RECONNECT_SECONDS = 60       # ...then once a minute
+LAST_DEVICE_FILE = os.path.expanduser("~/.config/hackpod/bt-last")
+user_disconnected = set()         # MACs the user disconnected on purpose: don't auto-reconnect
+
+
+def _load_last():
+    try:
+        with open(LAST_DEVICE_FILE) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def _save_last(mac):
+    if mac and mac != _load_last():
+        os.makedirs(os.path.dirname(LAST_DEVICE_FILE), exist_ok=True)
+        with open(LAST_DEVICE_FILE, "w") as f:
+            f.write(mac)
+
+
+def _wlog(*args):
+    print(time.strftime("%H:%M:%S"), "[bluetooth]", *args, flush=True)
+
+
+def _audio_watchdog():
+    """Keeps Bluetooth audio working without touching the menu:
+    - reconnects the last used speaker/earbuds (at boot, or when they come back in range)
+    - if PipeWire lost a device that is still 'connected' (silent), reconnects it."""
+    started = time.time()
+    last_try = 0
+    while True:
+        time.sleep(AUDIO_CHECK_SECONDS)
+        try:
+            if STATE.busy or STATE.scanning:
+                continue
+            status = subprocess.run(["wpctl", "status"], capture_output=True, text=True, timeout=10).stdout
+            sinks = status.split("Sinks:", 1)[1].split("Sources:", 1)[0] if "Sinks:" in status else ""
+            audio = [d for d in (_device(m) for m in _macs("Connected")) if d.audio]
+            for d in audio:
+                if d.name in sinks:
+                    _save_last(d.mac)
+                    user_disconnected.discard(d.mac)
+                else:
+                    _wlog("no audio sink for", d.name, "- reconnecting")
+                    _ctl("disconnect", d.mac)
+                    time.sleep(3)
+                    _ctl("connect", d.mac, timeout=40)
+            last = _load_last()
+            if audio or not last or last in user_disconnected:
+                continue
+            interval = AUDIO_CHECK_SECONDS if time.time() - started < FAST_RECONNECT_SECONDS \
+                else SLOW_RECONNECT_SECONDS
+            if time.time() - last_try >= interval:
+                last_try = time.time()
+                if "Connection successful" in _ctl("connect", last, timeout=20):
+                    _wlog("auto-connected", last)
+                    STATE.last_refresh = 0
+        except Exception as e:
+            _wlog("watchdog:", e)
+
+
+threading.Thread(target=_audio_watchdog, daemon=True).start()
 
 
 def _label(device):
