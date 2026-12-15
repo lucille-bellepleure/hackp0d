@@ -15,7 +15,7 @@
 // iPod 4th gen internal dimensions (constraints)
 ipod_width = 58;     // mm
 ipod_height = 92;    // mm  
-ipod_depth = 12;     // mm
+ipod_depth = 12;     // mm  TODO measure inside: case is the THICK 4G (40GB, ~18.8 mm outside, 8 mm hard drive)
 
 // Component dimensions (parametric)
 // RPi Zero 2 W
