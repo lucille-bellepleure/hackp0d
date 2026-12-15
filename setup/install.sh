@@ -127,7 +127,7 @@ sudo loginctl enable-linger "$APP_USER"
 # ---------------------------------------------------------------- display
 # Waveshare 2inch LCD Module (ST7789V, 240x320, SPI0 CE0)
 #   hackp0d wiring (verified): CS=GPIO8 (pin 24), DC=GPIO24 (pin 18), RST=GPIO25 (pin 22), BL=GPIO18 (pin 12)
-# fbtft exposes it as /dev/fb1; X is pointed at it below.
+# fbtft exposes it as /dev/fb1 (sometimes fb0); udev points X at it below.
 echo "==> Configuring Waveshare 2inch LCD"
 BOOT_CFG=/boot/firmware/config.txt
 [[ -f $BOOT_CFG ]] || BOOT_CFG=/boot/config.txt
@@ -139,14 +139,13 @@ dtparam=spi=on
 dtoverlay=fbtft,spi0-0,st7789v,width=240,height=320,dc_pin=24,reset_pin=25,led_pin=18,rotate=90,speed=40000000
 EOF
 fi
+# The LCD is usually /dev/fb1, but becomes fb0 when it wins the boot race against the
+# HDMI driver. X refuses a symlink, so udev rewrites the X config with the real node.
 sudo mkdir -p /etc/X11/xorg.conf.d
-sudo tee /etc/X11/xorg.conf.d/99-hackpod-lcd.conf >/dev/null <<'EOF'
-Section "Device"
-  Identifier "hackpod-lcd"
-  Driver "fbdev"
-  Option "fbdev" "/dev/fb1"
-EndSection
-EOF
+sudo install -m 755 "$REPO_DIR/setup/hackpod-lcd-xconf" /usr/local/bin/hackpod-lcd-xconf
+echo 'SUBSYSTEM=="graphics", KERNEL=="fb[0-9]*", ATTR{name}=="fb_st7789v", SYMLINK+="fb_lcd", RUN+="/usr/local/bin/hackpod-lcd-xconf %k"' \
+  | sudo tee /etc/udev/rules.d/99-hackpod-lcd.rules >/dev/null
+sudo /usr/local/bin/hackpod-lcd-xconf fb1   # default until the next boot
 
 echo
 echo "==> Done. Remaining manual steps:"

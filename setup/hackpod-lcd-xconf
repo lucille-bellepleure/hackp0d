@@ -1,0 +1,10 @@
+#!/bin/sh
+# Called by udev when the ST7789 framebuffer appears ($1 = fbN): point X at it.
+cat > /etc/X11/xorg.conf.d/99-hackpod-lcd.conf <<CONF
+# Written by /usr/local/bin/hackpod-lcd-xconf (udev) - the LCD is /dev/$1 this boot
+Section "Device"
+  Identifier "hackpod-lcd"
+  Driver "fbdev"
+  Option "fbdev" "/dev/$1"
+EndSection
+CONF
