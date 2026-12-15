@@ -8,3 +8,4 @@ wifi
 spotipy
 python-dotenv
 redis
+python-mpd2

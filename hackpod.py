@@ -11,6 +11,7 @@ from apps.settings.hp_settings import SettingsPage
 from apps.settings.subpages.settings_wifi import WifiPage, WifiFrame
 from apps.shared.hp_menupage import Rendering, MenuPage
 from apps.homepage.hp_homepage import StartFrame
+from apps.music.hp_music import MusicPage, NowPlayingFrame
 from apps.system.hp_system import AboutPage, AboutFrame, RebootPage, ShutdownPage, power_action
 
 class tkinterApp(tk.Tk): 
@@ -40,7 +41,7 @@ class tkinterApp(tk.Tk):
    
         # iterating through a tuple consisting 
         # of the different page layouts 
-        for F in (StartFrame, WifiFrame, AboutFrame): 
+        for F in (StartFrame, WifiFrame, AboutFrame, NowPlayingFrame): 
    
             frame = F(container, self) 
    
@@ -188,6 +189,7 @@ class RootPage(MenuPage):
     def __init__(self, previous_page):
         super().__init__("hackP0dR00t", previous_page, has_sub_page=True)
         self.pages = [
+            MusicPage(self),
             SettingsPage(self),
             AboutPage(self),
             RebootPage(self),
@@ -231,6 +233,13 @@ def render_about(app, about_render):
     app.show_frame(AboutFrame)
     about_render.subscribe(app, update_about)
 
+def update_now_playing():
+    app.frames[NowPlayingFrame].update_now_playing()
+
+def render_now_playing(app, np_render):
+    app.show_frame(NowPlayingFrame)
+    np_render.subscribe(app, update_now_playing)
+
 def render(app, render):
     if (render.type == MENU_RENDER_TYPE):
         render_menu(app, render)
@@ -238,6 +247,8 @@ def render(app, render):
         render_wifi(app, render)
     elif (render.type == ABOUT_RENDER):
         render_about(app, render)
+    elif (render.type == NOW_PLAYING_RENDER):
+        render_now_playing(app, render)
 
 # Driver Code 
 app = tkinterApp() 
@@ -269,15 +280,16 @@ def app_main_loop():
 
     try:
         read_sockets = select(socket_list, [], [], 0)[0]
+        got_input = False
         for socket in read_sockets:
             data = socket.recv(128)
             processInput(app, data, page)
+            got_input = True
         loop_count += 1
         check_hold_to_shutdown()
-        if (loop_count >= 300):
-            # print('start render')
-          render(app, page.render())
-            # loop_count = 0
+        # Redraw right after input, otherwise only ~4x/s (live pages refresh themselves).
+        if loop_count >= 300 and (got_input or loop_count % 125 == 0):
+            render(app, page.render())
     except:
         pass
     finally:

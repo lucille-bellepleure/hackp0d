@@ -196,8 +196,9 @@ int main(void *args){
     gpioSetAlertFunc(CLOCK_PIN, onClockEdge);
     gpioSetAlertFunc(DATA_PIN, onDataEdge);
 
+    // Edges are handled by pigpio callbacks; just keep the process alive.
     while(1) {
-
-    };
+        sleep(60);
+    }
     gpioTerminate();
 }

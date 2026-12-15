@@ -26,14 +26,18 @@ class MenuPage():
     def page_at(self, index):
         return None
 
+    # Like a real iPod, PLAY/NEXT/PREV control music from any menu.
     def nav_prev(self):
-        return None
+        from apps.music import hp_music
+        hp_music.prev_track()
 
     def nav_next(self):
-        return None
+        from apps.music import hp_music
+        hp_music.next_track()
 
     def nav_play(self):
-        return None
+        from apps.music import hp_music
+        hp_music.toggle_play()
         
     def get_index_jump_up(self):
         return 1

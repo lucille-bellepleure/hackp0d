@@ -28,6 +28,7 @@ sudo apt-get install -y \
   libjpeg-dev zlib1g-dev libopenblas-dev \
   xserver-xorg xinit x11-xserver-utils unclutter \
   wireless-tools \
+  mpd mpc rclone \
   redis-server \
   bluez pipewire pipewire-pulse wireplumber libspa-0.2-bluetooth
 
@@ -76,6 +77,23 @@ read -r ACCENT BACKGROUND <<EOF2
 $(cd "$REPO_DIR" && "$VENV/bin/python" -c 'import theme; print(theme.ACCENT, theme.BACKGROUND)')
 EOF2
 sudo "$REPO_DIR/setup/set_console_color.sh" "$ACCENT" "$BACKGROUND"
+
+# ---------------------------------------------------------------- music (mpd + put.io sync)
+echo "==> Setting up music player (mpd) and put.io sync"
+# mpd runs as a user service so it can play through PipeWire / Bluetooth
+sudo systemctl disable --now mpd.service mpd.socket 2>/dev/null || true
+mkdir -p "$APP_HOME/Music" "$APP_HOME/.config/mpd/playlists" "$APP_HOME/.cache/mpd" \
+         "$APP_HOME/.config/systemd/user"
+cp "$REPO_DIR/setup/music/mpd.conf" "$APP_HOME/.config/mpd/mpd.conf"
+sed -e "s|@REPO_DIR@|$REPO_DIR|g" "$REPO_DIR/setup/music/hackpod-musicsync.service" \
+  > "$APP_HOME/.config/systemd/user/hackpod-musicsync.service"
+cp "$REPO_DIR/setup/music/hackpod-musicsync.timer" "$APP_HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+systemctl --user enable --now mpd.service
+systemctl --user enable --now hackpod-musicsync.timer
+if [ ! -f "$APP_HOME/.config/rclone/rclone.conf" ]; then
+  echo "    NOTE: no put.io login yet - run 'rclone config' (type: putio) to enable music sync"
+fi
 
 # ---------------------------------------------------------------- UI autostart
 # Console autologin on tty1 -> startx -> hackpod.py

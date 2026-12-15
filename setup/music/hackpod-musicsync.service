@@ -1,0 +1,8 @@
+[Unit]
+Description=hackp0d: sync music from put.io
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=@REPO_DIR@/setup/music/musicsync.sh
+Nice=10
