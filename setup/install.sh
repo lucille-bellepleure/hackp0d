@@ -141,6 +141,12 @@ dtparam=spi=on
 dtoverlay=fbtft,spi0-0,st7789v,width=240,height=320,dc_pin=24,reset_pin=25,led_pin=18,rotate=90,speed=40000000
 EOF
 fi
+# Soft power (docs/power-switch.md): GPIO17 stays high while Linux runs and holds the
+# LiPo Rider's EN (through a Schottky diode); gpio-poweroff drops it at the very end of
+# shutdown so the 5V output switches off only after a clean power-off.
+if ! grep -q "gpio-poweroff" "$BOOT_CFG"; then
+  echo "dtoverlay=gpio-poweroff,gpiopin=17,active_low=1" | sudo tee -a "$BOOT_CFG" >/dev/null
+fi
 # The LCD is usually /dev/fb1, but becomes fb0 when it wins the boot race against the
 # HDMI driver. X refuses a symlink, so udev rewrites the X config with the real node.
 sudo mkdir -p /etc/X11/xorg.conf.d

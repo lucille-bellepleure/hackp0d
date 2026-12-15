@@ -48,6 +48,17 @@ Pi header pin numbers are **physical** pins. Pin 1 is the square pad at the SD-c
 
 Never put 5V on the clickwheel. Never wire the Pi to BAT (raw ~3.7V).
 
+**On/off (original iPod Hold switch)**
+
+| Now | Planned (soft power, see [docs/power-switch.md](docs/power-switch.md)) |
+|---|---|
+| Switch common → GND, off-leg → Rider EN (hard power cut) | Rider SW1 removed. Switch common → BAT+, on-leg → node S. S → diode → EN. GPIO17 (pin 11) → diode → EN. GPIO27 (pin 13) → diode → S. S → 100k → GND |
+
+Other pins in use: GPIO18 = LCD backlight (hardware PWM, dimmed by `click`),
+GPIO26 = haptic motor (planned). GPIO2/3 are kept free for the I2C fuel gauge.
+
+More hardware notes (wiring tips, battery, case fit, custom PCB): [docs/build-notes.md](docs/build-notes.md).
+
 ### Software setup
 Flash Raspberry Pi OS Lite (64-bit), copy this repo to the Pi, then run `./setup/install.sh`.
 

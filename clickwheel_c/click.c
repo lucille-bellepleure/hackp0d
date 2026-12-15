@@ -18,6 +18,11 @@
 #define BACKLIGHT_PIN 18  // LCD BL, hardware PWM0
 #define BRIGHTNESS_PORT 9091  // UDP in: 1 byte, 0-100 %
 #define BACKLIGHT_PWM_HZ 2000
+// Soft power (docs/power-switch.md): the Hold switch "on" leg is sensed through a
+// Schottky diode on HOLD_SENSE_PIN (pulled up, reads 0 when the switch is off).
+// The latch pin (GPIO17) is driven by the gpio-poweroff overlay, not by this program.
+#define HOLD_SENSE_PIN 27
+#define HOLD_OFF_MS 1000      // switch must read "off" this long before we shut down
 #define BIT_COUNT 32
 #define PORT 9090 
 #define MAXLINE 1024 
@@ -52,10 +57,34 @@ void onStopSignal(int sig) {
 }
 
 // Called every 10 ms by pigpio: end a haptic pulse that was started by hapticPulse().
+int holdOffMs = 0;
+int shutdownStarted = 0;
+
+// Called every 10 ms: debounce the Hold switch; when it stays off, power down cleanly.
+// The power itself is cut at the very end of shutdown by gpio-poweroff (GPIO17 -> low).
+void checkHoldSwitch(void) {
+    if (shutdownStarted) return;
+    if (gpioRead(HOLD_SENSE_PIN) == 0) {
+        holdOffMs += 10;
+        if (holdOffMs >= HOLD_OFF_MS) {
+            shutdownStarted = 1;
+            printf("hold switch off: shutting down\n");
+            fflush(stdout);
+            if (fork() == 0) {
+                execl("/usr/bin/systemctl", "systemctl", "poweroff", "--no-block", (char *)NULL);
+                _exit(1);
+            }
+        }
+    } else {
+        holdOffMs = 0;
+    }
+}
+
 void hapticOff(void) {
     if (hapticOn && --hapticOn == 0) {
         gpioWrite(HAPTIC_PIN, 0);
     }
+    checkHoldSwitch();
 }
 
 void hapticPulse(void) {
@@ -203,6 +232,10 @@ int main(void *args){
     gpioSetMode(HAPTIC_PIN, PI_OUTPUT);
     gpioWrite(HAPTIC_PIN, 0);
     gpioSetTimerFunc(0, 10, hapticOff);
+
+    // Hold switch sense: unconnected it reads 1 (pull-up), so nothing happens.
+    gpioSetMode(HOLD_SENSE_PIN, PI_INPUT);
+    gpioSetPullUpDown(HOLD_SENSE_PIN, PI_PUD_UP);
     gpioSetPullUpDown(CLOCK_PIN, PI_PUD_UP);
     gpioSetPullUpDown(DATA_PIN, PI_PUD_UP);
     gpioSetAlertFunc(CLOCK_PIN, onClockEdge);
