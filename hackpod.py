@@ -304,7 +304,8 @@ def app_main_loop():
             got_input = True
         loop_count += 1
         check_hold_to_shutdown()
-        if sys_manager.screen_on and time.time() - last_interaction > SCREEN_TIMEOUT_SECONDS:
+        if sys_manager.screen_on and sys_manager.screen_timeout and \
+                time.time() - last_interaction > sys_manager.screen_timeout:
             sys_manager.screen_sleep()
         # Redraw right after input, otherwise only ~4x/s (live pages refresh themselves).
         # Nothing to draw while the backlight is off.

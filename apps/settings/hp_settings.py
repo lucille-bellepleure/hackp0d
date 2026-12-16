@@ -5,6 +5,7 @@ from apps.settings.subpages.settings_wifi import WifiPage, WifiCommand
 from apps.settings.subpages.settings_theme import ThemePage
 from apps.settings.subpages.settings_bluetooth import BluetoothPage
 from apps.settings.subpages.settings_brightness import BrightnessPage
+from apps.settings.subpages.settings_screen_timeout import ScreenTimeoutPage
 from apps.music.hp_music import MusicSettingsPage
 
 class SubMenu(MenuPage):
@@ -26,7 +27,7 @@ class SettingsPage(MenuPage):
         super().__init__("Settings", previous_page, has_sub_page=True)
         self.pages = [
             MusicSettingsPage(self),
-            SubMenu("Display", self, lambda parent: [BrightnessPage(parent), ThemePage(parent)]),
+            SubMenu("Display", self, lambda parent: [BrightnessPage(parent), ScreenTimeoutPage(parent), ThemePage(parent)]),
             WifiPage(self, "Wi-Fi", WifiCommand()),
             BluetoothPage(self),
         ]

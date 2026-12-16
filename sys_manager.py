@@ -25,6 +25,24 @@ def _backlight(on):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 BRIGHTNESS_FILE = os.path.expanduser("~/.config/hackpod/brightness")
+SCREEN_TIMEOUT_FILE = os.path.expanduser("~/.config/hackpod/screen-timeout")
+SCREEN_TIMEOUT_DEFAULT = 60
+
+def _load_screen_timeout():
+    try:
+        with open(SCREEN_TIMEOUT_FILE) as f:
+            return max(0, int(f.read().strip()))
+    except (OSError, ValueError):
+        return SCREEN_TIMEOUT_DEFAULT
+
+screen_timeout = _load_screen_timeout()   # seconds; 0 = never
+
+def save_screen_timeout(seconds):
+    global screen_timeout
+    screen_timeout = seconds
+    os.makedirs(os.path.dirname(SCREEN_TIMEOUT_FILE), exist_ok=True)
+    with open(SCREEN_TIMEOUT_FILE, "w") as f:
+        f.write(str(seconds))
 
 def load_brightness():
     try:
