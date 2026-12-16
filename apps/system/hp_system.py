@@ -62,8 +62,8 @@ class AboutFrame(tk.Frame):
     def __init__(self, parent, controller):
         tk.Frame.__init__(self, parent)
         self.configure(bg=SPOT_BLACK)
-        header = tk.Label(self, text="About", font=LARGEFONT, background=SPOT_BLACK, foreground=SPOT_GREEN)
-        header.grid(sticky='we', padx=(0, 10))
+        from apps.shared.hp_status import StatusBar
+        StatusBar(self, "About").grid(sticky='we', padx=(10, 12))
         self.grid_columnconfigure(0, weight=1)
         divider = tk.Canvas(self)
         divider.configure(bg=SPOT_GREEN, height=DIVIDER_HEIGHT, bd=0, highlightthickness=0, relief='ridge')

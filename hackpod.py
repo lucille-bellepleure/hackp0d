@@ -311,8 +311,13 @@ def app_main_loop():
         # Nothing to draw while the backlight is off.
         if loop_count >= 300 and sys_manager.screen_on and (got_input or loop_count % 125 == 0):
             render(app, page.render())
-    except:
-        pass
+    except Exception:
+        # Log (at most once per distinct error) instead of hiding problems.
+        import traceback
+        msg = traceback.format_exc()
+        if msg != getattr(app_main_loop, "last_error", None):
+            app_main_loop.last_error = msg
+            print(time.strftime("%H:%M:%S"), "[main loop]", msg, flush=True)
     finally:
         app.after(2, app_main_loop)
 

@@ -14,8 +14,9 @@ class WifiFrame(tk.Frame):
         self.active = False
         self.update_time = False
         self.configure(bg=SPOT_BLACK)
-        self.header_label = tk.Label(self, text ="Wi-Fi", font = LARGEFONT, background=SPOT_BLACK, foreground=SPOT_GREEN) 
-        self.header_label.grid(sticky='we', padx=(0, 10))
+        from apps.shared.hp_status import StatusBar
+        self.status = StatusBar(self, "Wi-Fi")
+        self.status.grid(sticky='we', padx=(10, 12))
         self.grid_columnconfigure(0, weight=1)
         divider = tk.Canvas(self)
         divider.configure(bg=SPOT_GREEN, height=DIVIDER_HEIGHT, bd=0, highlightthickness=0, relief='ridge')

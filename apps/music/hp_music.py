@@ -10,6 +10,8 @@ import tkinter as tk
 from config import *
 from apps.shared.hp_menupage import Rendering
 from apps.shared.hp_listpage import Entry, ListPage, InfoPage
+from apps.shared.hp_marquee import Marquee
+from apps.shared.hp_status import StatusBar
 
 MPD_HOST, MPD_PORT = "127.0.0.1", 6600
 
@@ -116,8 +118,14 @@ def seek(seconds):
     _mpd(go)
 
 
+VOLUME_SHOW_SECONDS = 2
+volume_changed_at = 0
+
+
 def change_volume(delta):
     def go(c):
+        global volume_changed_at
+        volume_changed_at = time.time()
         vol = int(c.status().get("volume", 50))
         c.setvol(max(0, min(100, vol + delta)))
     _mpd(go)
@@ -361,8 +369,8 @@ class NowPlayingFrame(tk.Frame):
         tk.Frame.__init__(self, parent)
         self.configure(bg=SPOT_BLACK)
         self.grid_columnconfigure(0, weight=1)
-        header = tk.Label(self, text="Now Playing", font=LARGEFONT, background=SPOT_BLACK, foreground=SPOT_GREEN)
-        header.grid(row=0, sticky='we')
+        self.status = StatusBar(self, "Now Playing")
+        self.status.grid(row=0, sticky='we', padx=(10, 12))
         divider = tk.Canvas(self, bg=SPOT_GREEN, height=DIVIDER_HEIGHT, bd=0, highlightthickness=0)
         divider.grid(row=1, sticky="we", pady=10, padx=(10, 30))
 
@@ -373,6 +381,10 @@ class NowPlayingFrame(tk.Frame):
         self.title = label(2, LARGEFONT, SPOT_GREEN, pady=(6, 2))
         self.artist = label(3, MED_FONT, SPOT_WHITE)
         self.album = label(4, MED_FONT, SPOT_WHITE)
+        # Long titles scroll sideways instead of being cut off.
+        self.title_m = Marquee(self.title, LARGEFONT)
+        self.artist_m = Marquee(self.artist, MED_FONT)
+        self.album_m = Marquee(self.album, MED_FONT)
 
         self.bar = tk.Canvas(self, bg=SPOT_BLACK, height=10, bd=0, highlightthickness=1,
                              highlightbackground=SPOT_GREEN)
@@ -380,35 +392,28 @@ class NowPlayingFrame(tk.Frame):
         self.fill = self.bar.create_rectangle(0, 0, 0, 12, fill=SPOT_GREEN, width=0)
         self.times = label(6, MED_FONT, SPOT_GREEN)
         self.state = label(7, MED_FONT, SPOT_WHITE, pady=(6, 0))
-        self.modes = label(8, MED_FONT, SPOT_GREEN, pady=(2, 0))
-
-    @staticmethod
-    def _cut(text, n):
-        return text if len(text) <= n else text[:n - 1] + "…"
 
     def update_now_playing(self):
         status, song = now_playing()
-        shuffle, repeat = playback_modes()
-        parts = ([f"shuffle {shuffle.lower()}"] if shuffle != "Off" else []) + \
-                ([f"repeat {repeat.lower()}"] if repeat != "Off" else [])
-        self.modes.configure(text="  ·  ".join(parts))
         if status is None:
-            self.title.configure(text="Music service offline")
-            for w in (self.artist, self.album, self.times, self.state):
+            self.title_m.set("Music service offline")
+            self.artist_m.set("")
+            self.album_m.set("")
+            for w in (self.times, self.state):
                 w.configure(text="")
             self.bar.coords(self.fill, 0, 0, 0, 12)
             return
         if not song:
-            self.title.configure(text="Nothing playing")
-            self.artist.configure(text="Pick something in Music")
-            self.album.configure(text="")
+            self.title_m.set("Nothing playing")
+            self.artist_m.set("")
+            self.album_m.set("")
             self.times.configure(text="")
-            self.state.configure(text=f"vol {status.get('volume', '?')}%")
+            self.state.configure(text="")
             self.bar.coords(self.fill, 0, 0, 0, 12)
             return
-        self.title.configure(text=self._cut(_title(song), 24))
-        self.artist.configure(text=self._cut(_tag(song, "artist"), 30))
-        self.album.configure(text=self._cut(_tag(song, "album"), 30))
+        self.title_m.set(_title(song))
+        self.artist_m.set(_tag(song, "artist"))
+        self.album_m.set(_tag(song, "album"))
         elapsed = float(status.get("elapsed", 0) or 0)
         total = float(status.get("duration", song.get("time", 0)) or 0)
         width = self.bar.winfo_width()
@@ -419,8 +424,8 @@ class NowPlayingFrame(tk.Frame):
             self.state.configure(text="◀◀  scrubbing  ▶▶")
         else:
             self.bar.configure(highlightthickness=1)
-            icon = {"play": "▶ playing", "pause": "❚❚ paused"}.get(status.get("state"), "■ stopped")
-            self.state.configure(text=f"{icon}   vol {status.get('volume', '?')}%")
+            recent = time.time() - volume_changed_at < VOLUME_SHOW_SECONDS
+            self.state.configure(text=f"vol {status.get('volume', '?')}%" if recent else "")
 
 
 class NowPlayingRendering(Rendering):

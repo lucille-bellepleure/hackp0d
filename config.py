@@ -11,16 +11,34 @@ SPOT_RED = "#D30000"
 SCALE = 0.15
 
 
-LARGEFONT =("consolas", int(72 * SCALE))
-MED_FONT =("consolas", int(52 * SCALE))
-SMALL_FONT =("consolas", int(42 * SCALE))
+# One font size for the whole UI, chosen in Settings > Display > Font size.
+# Read once at startup (changing it restarts the app, like the theme).
+import os as _os
+FONT_SIZE_FILE = _os.path.expanduser("~/.config/hackpod/font-size")
+FONT_SIZES = {"Small": 8, "Medium": 10, "Large": 12}
+ROWS_FOR_SIZE = {8: 8, 10: 6, 12: 5}       # menu rows that fit on the 240 px screen
+
+
+def load_font_name():
+    try:
+        with open(FONT_SIZE_FILE) as f:
+            name = f.read().strip()
+        return name if name in FONT_SIZES else "Medium"
+    except OSError:
+        return "Medium"
+
+
+FONT_NAME = load_font_name()
+FONT_SIZE = FONT_SIZES[FONT_NAME]
+FONT = ("consolas", FONT_SIZE)
+LARGEFONT = MED_FONT = SMALL_FONT = FONT     # old names, same font everywhere
 UDP_IP = "127.0.0.1"
 UDP_PORT = 9090
 
 DIMENSIONS = "320x240"
 DIVIDER_HEIGHT = 3
 
-MENU_PAGE_SIZE = 6
+MENU_PAGE_SIZE = ROWS_FOR_SIZE[FONT_SIZE]
 
 SCREEN_TIMEOUT_SECONDS = 60
 

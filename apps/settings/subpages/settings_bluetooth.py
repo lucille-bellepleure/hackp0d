@@ -172,12 +172,13 @@ class BluetoothState():
 
 STATE = BluetoothState()
 
-AUDIO_CHECK_SECONDS = 20
+AUDIO_CHECK_SECONDS = 10
 FAST_RECONNECT_SECONDS = 180      # after start: try the last device every check...
 SLOW_RECONNECT_SECONDS = 60       # ...then once a minute
 LAST_DEVICE_FILE = os.path.expanduser("~/.config/hackpod/bt-last")
 user_disconnected = set()         # MACs the user disconnected on purpose: don't auto-reconnect
 maxed = set()                     # MACs whose output volume we already set to 100% this connection
+audio_connected = False           # shown as the Bluetooth icon in the status bar
 
 
 def _max_volume(mac):
@@ -229,6 +230,8 @@ def _audio_watchdog():
             status = subprocess.run(["wpctl", "status"], capture_output=True, text=True, timeout=10).stdout
             sinks = status.split("Sinks:", 1)[1].split("Sources:", 1)[0] if "Sinks:" in status else ""
             audio = [d for d in (_device(m) for m in _macs("Connected")) if d.audio]
+            global audio_connected
+            audio_connected = any(d.name in sinks for d in audio)
             for d in audio:
                 if d.name in sinks:
                     _save_last(d.mac)

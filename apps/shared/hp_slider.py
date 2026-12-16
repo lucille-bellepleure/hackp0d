@@ -19,8 +19,9 @@ class SliderFrame(tk.Frame):
         tk.Frame.__init__(self, parent)
         self.configure(bg=SPOT_BLACK)
         self.grid_columnconfigure(0, weight=1)
-        self.header = tk.Label(self, text="", font=LARGEFONT, background=SPOT_BLACK, foreground=SPOT_GREEN)
-        self.header.grid(row=0, sticky='we')
+        from apps.shared.hp_status import StatusBar
+        self.status = StatusBar(self)
+        self.status.grid(row=0, sticky='we', padx=(10, 12))
         divider = tk.Canvas(self, bg=SPOT_GREEN, height=DIVIDER_HEIGHT, bd=0, highlightthickness=0)
         divider.grid(row=1, sticky="we", pady=10, padx=(10, 30))
         self.value = tk.Label(self, text="", font=LARGEFONT, background=SPOT_BLACK, foreground=SPOT_GREEN)
@@ -31,7 +32,7 @@ class SliderFrame(tk.Frame):
         self.fill = self.bar.create_rectangle(0, 0, 0, 22, fill=SPOT_GREEN, width=0)
 
     def update_slider(self, rendering):
-        self.header.configure(text=rendering.header)
+        self.status.set_title(rendering.header)
         self.value.configure(text=rendering.text)
         width = max(self.bar.winfo_width(), 1)
         self.bar.coords(self.fill, 0, 0, int(width * rendering.value / 100), 22)

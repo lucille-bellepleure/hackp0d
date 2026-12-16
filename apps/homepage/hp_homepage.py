@@ -4,6 +4,8 @@ import tkinter as tk
 from config import *
 from tools import *
 from PIL import ImageTk, Image
+from apps.shared.hp_marquee import Marquee
+from apps.shared.hp_status import StatusBar
 
 class StartFrame(tk.Frame): 
     def __init__(self, parent, controller):  
@@ -16,15 +18,8 @@ class StartFrame(tk.Frame):
         self.space_image = ImageTk.PhotoImage(flattenAlpha(Image.open('images/pod_space.png')))
         self.wifi_image = ImageTk.PhotoImage(flattenAlpha(tint(Image.open('images/hackpod_wifi.png'), SPOT_GREEN)))
         self.configure(bg=SPOT_BLACK)
-        header_container = tk.Canvas(self, bg=SPOT_BLACK, highlightthickness=0, relief='ridge')
-        header_container.grid(sticky='we')
-        self.header_label = tk.Label(header_container, text ="hackerz", font = LARGEFONT, background=SPOT_BLACK, foreground=SPOT_GREEN) 
-        self.header_label.grid(sticky='we', column=1, row=0, padx=(0, 10))
-        self.play_indicator = tk.Label(header_container, image=self.space_image, background=SPOT_BLACK)
-        self.play_indicator.grid(sticky='w', column=0, row=0, padx=(70 * SCALE,0))
-        self.wifi_indicator = tk.Label(header_container, image=self.space_image, background=SPOT_BLACK)
-        self.wifi_indicator.grid(sticky='w', column=2, row=0, padx=(0,90 * SCALE))
-        header_container.grid_columnconfigure(1, weight=1)
+        self.status = StatusBar(self)
+        self.status.grid(row=0, column=0, sticky='we', padx=(10, 12))
         self.grid_columnconfigure(0, weight=1)
         divider = tk.Canvas(self)
         divider.configure(bg=SPOT_GREEN, height=DIVIDER_HEIGHT, bd=0, highlightthickness=0, relief='ridge')
@@ -46,15 +41,17 @@ class StartFrame(tk.Frame):
         self.scrollFrame.grid(row=0, column=1, sticky="ns", padx=(0, 30), pady=(0, 10))
         
         self.listItems = []
+        self.marquees = []
         self.arrows=[]
 
-        for x in range(6):
+        for x in range(MENU_PAGE_SIZE):
             item = tk.Label(listFrame, text =" " + str(x), justify=tk.LEFT, anchor="w", font = LARGEFONT, background=SPOT_BLACK, foreground=SPOT_GREEN, padx=(30 * SCALE))
             imgLabel = tk.Label(listFrame, image=self.green_arrow_image, background=SPOT_BLACK)
             imgLabel.image = self.green_arrow_image
             imgLabel.grid(row=x, column=1, sticky="nsw", padx = (0, 30))
             item.grid(row = x, column = 0, sticky="ew",padx = (10, 0))
             self.listItems.append(item)
+            self.marquees.append(Marquee(item, LARGEFONT, margin=int(2 * 30 * SCALE) + 2, scroll=False))
             self.arrows.append(imgLabel)
         listFrame.grid_columnconfigure(0, weight=1)
         # listFrame.grid_columnconfigure(1, weight=1)
@@ -71,18 +68,15 @@ class StartFrame(tk.Frame):
         self.scrollFrame.grid_forget()
 
     def set_header(self, header, now_playing = None, has_wifi = False):
-        truncd_header = header if len(header) < 20 else header[0:17] + "..."
-        self.header_label.configure(text=truncd_header)
-        wifi_image = self.wifi_image if has_wifi else self.space_image
-        self.wifi_indicator.configure(image = wifi_image)
-        self.wifi_indicator.image = wifi_image
-    
+        self.status.set_title(header)
+
     def set_list_item(self, index, text, line_type = LINE_NORMAL, show_arrow = False):
         bgColor = SPOT_GREEN if line_type == LINE_HIGHLIGHT else SPOT_BLACK
         txtColor = SPOT_BLACK if line_type == LINE_HIGHLIGHT else \
             (SPOT_GREEN if line_type == LINE_NORMAL else SPOT_WHITE)
-        truncd_text = text if len(text) < 17 else text[0:15] + "..."
-        self.listItems[index].configure(background=bgColor, foreground=txtColor, text=truncd_text)
+        self.listItems[index].configure(background=bgColor, foreground=txtColor)
+        # Too long? The highlighted row scrolls, the others end in "…".
+        self.marquees[index].set(text, scroll=(line_type == LINE_HIGHLIGHT))
         arrow = self.arrows[index]
         arrow.grid(row=index, column=1, sticky="nsw", padx = (0, 30))
         arrowImg = self.empty_arrow_image if not show_arrow else \
