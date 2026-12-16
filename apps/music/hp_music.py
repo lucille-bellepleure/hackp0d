@@ -2,6 +2,7 @@
 #
 # mpd runs as a user service (see setup/music/), music is synced from put.io
 # by hackpod-musicsync.service. This module only talks to mpd on localhost.
+import os
 import subprocess
 import time
 import tkinter as tk
@@ -129,32 +130,89 @@ def now_playing():
 
 
 _modes_cache = (0.0, None)
+SHUFFLE_FILE = os.path.expanduser("~/.config/hackpod/shuffle")   # "albums" when album shuffle is on
+
+
+def _album_shuffle_on():
+    try:
+        with open(SHUFFLE_FILE) as f:
+            return f.read().strip() == "albums"
+    except OSError:
+        return False
+
+
+def _set_album_shuffle(on):
+    os.makedirs(os.path.dirname(SHUFFLE_FILE), exist_ok=True)
+    with open(SHUFFLE_FILE, "w") as f:
+        f.write("albums" if on else "")
 
 
 def playback_modes():
-    """(shuffle_on, repeat) with repeat in 'Off' / 'One' / 'All'. Cached for 1 s."""
+    """(shuffle, repeat): shuffle in 'Off' / 'Songs' / 'Albums', repeat in 'Off' / 'One' / 'All'.
+    Cached for 1 s (the menus redraw several times per second)."""
     global _modes_cache
     stamp, modes = _modes_cache
     if modes is not None and time.time() - stamp < 1:
         return modes
     status = _mpd(lambda c: c.status())
     if status is None:
-        return (False, "Off")
+        return ("Off", "Off")
+    if status.get("random") == "1":
+        shuffle = "Songs"
+    elif _album_shuffle_on():
+        shuffle = "Albums"
+    else:
+        shuffle = "Off"
     if status.get("repeat") != "1":
         repeat = "Off"
     elif status.get("single") == "1":
         repeat = "One"
     else:
         repeat = "All"
-    modes = (status.get("random") == "1", repeat)
+    modes = (shuffle, repeat)
     _modes_cache = (time.time(), modes)
     return modes
 
 
-def toggle_shuffle():
+def _shuffle_albums(c):
+    """Reorder the queue: albums in random order, tracks in order within each album.
+    The playing song's album goes first. Uses moves, so playback isn't interrupted."""
+    import random
+    songs = c.playlistinfo()
+    current = c.currentsong().get("id")
+    albums, order = {}, []
+    for song in songs:
+        key = (_tag(song, "album") or song["file"].rsplit("/", 1)[0], _tag(song, "albumartist") or _tag(song, "artist"))
+        if key not in albums:
+            albums[key] = []
+            order.append(key)
+        albums[key].append(song)
+    random.shuffle(order)
+    for key in order:
+        if any(song["id"] == current for song in albums[key]):
+            order.remove(key)
+            order.insert(0, key)
+            break
+    new_ids = [song["id"] for key in order
+               for song in sorted(albums[key], key=lambda x: (str(x.get("disc", "0")), _track_no(x)))]
+    c.command_list_ok_begin()
+    for pos, song_id in enumerate(new_ids):
+        c.moveid(song_id, pos)
+    c.command_list_end()
+
+
+def cycle_shuffle():
+    """Off -> Songs -> Albums -> Off, like the iPod."""
     global _modes_cache
     shuffle, _ = playback_modes()
-    _mpd(lambda c: c.random(0 if shuffle else 1))
+    nxt = {"Off": "Songs", "Songs": "Albums", "Albums": "Off"}[shuffle]
+
+    def go(c):
+        c.random(1 if nxt == "Songs" else 0)
+        if nxt == "Albums":
+            _shuffle_albums(c)
+    _mpd(go)
+    _set_album_shuffle(nxt == "Albums")
     _modes_cache = (0.0, None)
 
 
@@ -172,7 +230,7 @@ def cycle_repeat():
 
 
 class ModeSetting():
-    """A Settings row whose value changes in place when selected (iPod style)."""
+    """A settings row whose value changes in place when selected (iPod style)."""
     def __init__(self, name, value, change):
         self.name = name
         self._value = value
@@ -184,16 +242,18 @@ class ModeSetting():
     def header(self):
         return f"{self.name}: {self._value()}"
 
-    def activate(self):
+    def action(self, page):
         self.change()
+        return None          # stay on the settings page
 
 
-def shuffle_setting():
-    return ModeSetting("Shuffle", lambda: "Songs" if playback_modes()[0] else "Off", toggle_shuffle)
-
-
-def repeat_setting():
-    return ModeSetting("Repeat", lambda: playback_modes()[1], cycle_repeat)
+class MusicSettingsPage(ListPage):
+    """Settings > Music"""
+    def __init__(self, previous_page):
+        super().__init__("Music", previous_page, [
+            ModeSetting("Shuffle", lambda: playback_modes()[0], cycle_shuffle),
+            ModeSetting("Repeat", lambda: playback_modes()[1], cycle_repeat),
+        ])
 
 
 def start_sync():
@@ -329,7 +389,8 @@ class NowPlayingFrame(tk.Frame):
     def update_now_playing(self):
         status, song = now_playing()
         shuffle, repeat = playback_modes()
-        parts = (["shuffle"] if shuffle else []) + ([f"repeat {repeat.lower()}"] if repeat != "Off" else [])
+        parts = ([f"shuffle {shuffle.lower()}"] if shuffle != "Off" else []) + \
+                ([f"repeat {repeat.lower()}"] if repeat != "Off" else [])
         self.modes.configure(text="  ·  ".join(parts))
         if status is None:
             self.title.configure(text="Music service offline")

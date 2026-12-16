@@ -5,14 +5,13 @@ from apps.settings.subpages.settings_wifi import WifiPage, WifiCommand
 from apps.settings.subpages.settings_theme import ThemePage
 from apps.settings.subpages.settings_bluetooth import BluetoothPage
 from apps.settings.subpages.settings_brightness import BrightnessPage
-from apps.music.hp_music import shuffle_setting, repeat_setting
+from apps.music.hp_music import MusicSettingsPage
 
 class SettingsPage(MenuPage):
     def __init__(self, previous_page):
         super().__init__("Settings", previous_page, has_sub_page=True)
         self.pages = [
-            shuffle_setting(),
-            repeat_setting(),
+            MusicSettingsPage(self),
             WifiPage(self, "Wi-Fi", WifiCommand()),
             BluetoothPage(self),
             BrightnessPage(self),
@@ -31,13 +30,6 @@ class SettingsPage(MenuPage):
 
     def page_at(self, index):
         return self.get_pages()[index]
-
-    def nav_select(self):
-        item = self.page_at(self.index)
-        if hasattr(item, "activate"):     # Shuffle / Repeat: change the value in place
-            item.activate()
-            return self
-        return item
 
 class WifiCommand():
     def __init__(self, runnable = lambda:()):
