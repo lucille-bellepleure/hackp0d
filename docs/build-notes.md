@@ -30,7 +30,7 @@ Sources:
 
 ## Power
 
-- **Measured battery life: about 1.5 h on the 1000 mAh 603450 cell.**
+- **Measured battery life: about 1.5 h on the 1200 mAh (4.44 Wh) 603450 cell.**
 
   | Run | Use | On battery | Power gone | Runtime |
   |---|---|---|---|---|
@@ -44,8 +44,9 @@ Sources:
     shutdown.
   - The 21:17 "mystery" power loss matches the second run almost to the minute, so it
     was the empty battery, not a short.
-  - Rough draw: about 3.7 Wh in 1.5 h is ≈ 2-2.5 W from the cell (Pi, Wi-Fi/BT, boost
-    losses). Estimates for other cells: 2500 mAh ≈ 3.5-4 h, 3500 mAh ≈ 5 h.
+  - Rough draw: about 4.4 Wh in 1.5 h is ≈ 3 W from the cell (Pi, Wi-Fi/BT, boost
+    losses). Rule of thumb: about 1.25 h per 1000 mAh, so 2400 mAh ≈ 3 h, 3200 mAh ≈ 4 h,
+    4000 mAh ≈ 5 h.
 - Logging: `hackpod-powerlog.service` writes `vcgencmd get_throttled` every 10 s to
   `/var/log/hackpod-power.log`, and the journal is persistent.
   - The Pi has no RTC. Lines written right after boot carry the last saved time until
@@ -60,8 +61,10 @@ Sources:
 - A MacBook Air pack holds several flat cells (2 in series at 7.6V). **One cell** is a 3.8V
   LiPo of roughly 2500 mAh (11") to 3500 mAh (13"). Read the pack label: pack mAh ÷ cells
   in parallel.
-  - That's 3-4x the 603450, so roughly 4-6 h of music instead of ~1.5 h.
-  - The thick (40 GB) case has room for it; check against the measured inside depth.
+  - That's 2-3x the 603450, so roughly 3-4.5 h of music instead of ~1.5 h.
+  - ⚠️ Our battery space is about **55 × 80 mm**. A 13" Air pack (A1496) is ~292 × 138 mm
+    for 4 cells, so its cells are probably too large. One reference build did fit a
+    MacBook cell; measure the cell before buying a laptop for it.
 - Before buying: if the MacBook boots, look at System Information → Power. Cycle count
   should be under about 500 and condition "Normal". **Never use a swollen pack.**
 - Taking a cell out safely:
@@ -73,6 +76,24 @@ Sources:
 - **A single cell has no protection.** The Seeed wiki asks for a battery with its own
   protector. Add a DW01-based protection board (over-discharge and short circuit)
   between the cell and the Rider.
+
+## Battery options (checked 2026-12-16)
+
+Space for the battery: about **55 × 80 mm** (depth still to measure).
+
+- **Next step, free:** two identical LP603450 1200 mAh cells (the one in the case plus a
+  spare) **in parallel**, side by side (2 × 34 = 68 mm × 50 mm), giving 2400 mAh, about 3 h.
+  Both have a protection board. Charge both to 4.2 V and connect them only within 0.1 V
+  of each other. Never wire them in series.
+- **Best:** one new protected cell of about 50 × 75 mm, as thick as fits: 605075 is about
+  2400 mAh, 805075 about 3200 mAh.
+- Checked and rejected:
+  - Phone cells, too large: Redmi Note 4/4X (79 × 65 mm), Mi 5 BM22 (69 × 58 mm),
+    iPhone SE (90 × 32 mm)
+  - Laptop and iPad cells: much too large
+  - Original iPod 616-0183 (old, ~700 mAh)
+  - Bare 642046 cell (no protection)
+  - A TomTom GO 720 pack is possible stacked, but measure it first.
 
 ## Fitting it in the case
 
