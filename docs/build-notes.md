@@ -30,14 +30,26 @@ Sources:
 
 ## Power
 
-- Battery runtime test, 2026-12-15:
-  - Setup: 1000 mAh 603450 cell, music over Bluetooth to WF-C510 earbuds, screen asleep.
-  - Started 23:42 on battery. The Rider LEDs showed half after about 45-50 min.
-  - The result is in `/var/log/hackpod-power.log`; the last entry is when the power died.
-- Unexplained power loss on 2026-12-15 at 21:17: the log stops with no shutdown entries,
-  so the power was cut. Suspects: empty battery, a short to the metal case, or a loose wire.
-  - `hackpod-powerlog.service` now logs `vcgencmd get_throttled` every 10 s to
-    `/var/log/hackpod-power.log`, and the journal is persistent.
+- **Measured battery life: about 1.5 h on the 1000 mAh 603450 cell.**
+
+  | Run | Use | On battery | Power gone | Runtime |
+  |---|---|---|---|---|
+  | 2026-12-15 | menus, put.io sync over Wi-Fi (1.4 GB), screen on a lot | 19:44 | 21:17 | 1 h 33 min |
+  | 2026-12-15/16 | music over Bluetooth (WF-C510), screen asleep, Wi-Fi idle | 23:42 | 01:13:36 | 1 h 31 min |
+
+  - The Rider LEDs showed half after about 45-50 min. The LEDs follow voltage, not capacity.
+  - `vcgencmd get_throttled` stayed `0x0` until the last entry: there was no under-voltage
+    warning. The Rider cuts 5V abruptly when the cell is empty, so the Pi gets no warning
+    and can't shut down cleanly. A fuel gauge (MAX17048) is needed for a low-battery
+    shutdown.
+  - The 21:17 "mystery" power loss matches the second run almost to the minute, so it
+    was the empty battery, not a short.
+  - Rough draw: about 3.7 Wh in 1.5 h is ≈ 2-2.5 W from the cell (Pi, Wi-Fi/BT, boost
+    losses). Estimates for other cells: 2500 mAh ≈ 3.5-4 h, 3500 mAh ≈ 5 h.
+- Logging: `hackpod-powerlog.service` writes `vcgencmd get_throttled` every 10 s to
+  `/var/log/hackpod-power.log`, and the journal is persistent.
+  - The Pi has no RTC. Lines written right after boot carry the last saved time until
+    NTP syncs, so the `boot` lines can look out of order.
 - USB-C unplug brownout: the 5V dips during the charger switchover. Fix: 470µF/10V
   electrolytic across 5V/GND. A charger with a proper power path fixes it for good
   (see the custom PCB section).
