@@ -294,9 +294,6 @@ class ScanPage(DynamicListPage):
                    for d in found]
         if not STATE.scanning:
             entries.append(Entry("Search again", lambda p: STATE.scan(), has_sub_page=False))
-        elif not found:
-            entries.append(Entry("Put speaker in", has_sub_page=False, is_title=True))
-            entries.append(Entry("pairing mode", has_sub_page=False, is_title=True))
         return entries
 
     def render(self):

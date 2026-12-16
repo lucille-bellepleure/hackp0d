@@ -325,7 +325,7 @@ def _shuffle(page):
 
 def _sync(page):
     start_sync()
-    return InfoPage("Sync", page, ["Syncing with put.io...", "New songs appear", "when it's done"])
+    return InfoPage("Sync", page, ["Syncing with put.io..."])
 
 
 class MusicPage(ListPage):

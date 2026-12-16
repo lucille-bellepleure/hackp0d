@@ -29,9 +29,6 @@ class SliderFrame(tk.Frame):
                              highlightbackground=SPOT_GREEN)
         self.bar.grid(row=3, sticky="we", padx=(30, 50))
         self.fill = self.bar.create_rectangle(0, 0, 0, 22, fill=SPOT_GREEN, width=0)
-        hint = tk.Label(self, text="turn the wheel  ·  MENU = done", font=MED_FONT,
-                        background=SPOT_BLACK, foreground=SPOT_WHITE)
-        hint.grid(row=4, sticky='we', pady=(22, 0))
 
     def update_slider(self, rendering):
         self.header.configure(text=rendering.header)
