@@ -7,22 +7,33 @@ from apps.settings.subpages.settings_bluetooth import BluetoothPage
 from apps.settings.subpages.settings_brightness import BrightnessPage
 from apps.music.hp_music import MusicSettingsPage
 
+class SubMenu(MenuPage):
+    """A plain menu of sub pages, e.g. Settings > Display."""
+    def __init__(self, header, previous_page, make_pages):
+        super().__init__(header, previous_page, has_sub_page=True)
+        self.pages = make_pages(self)
+
+    def total_size(self):
+        return len(self.pages)
+
+    def page_at(self, index):
+        return self.pages[index]
+
+
 class SettingsPage(MenuPage):
+    """Per-app settings first (Music, Display), then system (Wi-Fi, Bluetooth)."""
     def __init__(self, previous_page):
         super().__init__("Settings", previous_page, has_sub_page=True)
         self.pages = [
             MusicSettingsPage(self),
+            SubMenu("Display", self, lambda parent: [BrightnessPage(parent), ThemePage(parent)]),
             WifiPage(self, "Wi-Fi", WifiCommand()),
             BluetoothPage(self),
-            BrightnessPage(self),
-            ThemePage(self),
         ]
         self.index = 0
         self.page_start = 0
-    
+
     def get_pages(self):
-        # if (not spotify_manager.DATASTORE.now_playing):
-        #    return self.pages[0:-1]
         return self.pages
     
     def total_size(self):
