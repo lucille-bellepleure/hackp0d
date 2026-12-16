@@ -128,6 +128,74 @@ def now_playing():
     return _mpd(go, default=(None, None))
 
 
+_modes_cache = (0.0, None)
+
+
+def playback_modes():
+    """(shuffle_on, repeat) with repeat in 'Off' / 'One' / 'All'. Cached for 1 s."""
+    global _modes_cache
+    stamp, modes = _modes_cache
+    if modes is not None and time.time() - stamp < 1:
+        return modes
+    status = _mpd(lambda c: c.status())
+    if status is None:
+        return (False, "Off")
+    if status.get("repeat") != "1":
+        repeat = "Off"
+    elif status.get("single") == "1":
+        repeat = "One"
+    else:
+        repeat = "All"
+    modes = (status.get("random") == "1", repeat)
+    _modes_cache = (time.time(), modes)
+    return modes
+
+
+def toggle_shuffle():
+    global _modes_cache
+    shuffle, _ = playback_modes()
+    _mpd(lambda c: c.random(0 if shuffle else 1))
+    _modes_cache = (0.0, None)
+
+
+def cycle_repeat():
+    """Off -> One -> All -> Off, like the iPod."""
+    global _modes_cache
+    _, repeat = playback_modes()
+    nxt = {"Off": "One", "One": "All", "All": "Off"}[repeat]
+
+    def go(c):
+        c.repeat(0 if nxt == "Off" else 1)
+        c.single(1 if nxt == "One" else 0)
+    _mpd(go)
+    _modes_cache = (0.0, None)
+
+
+class ModeSetting():
+    """A Settings row whose value changes in place when selected (iPod style)."""
+    def __init__(self, name, value, change):
+        self.name = name
+        self._value = value
+        self.change = change
+        self.has_sub_page = False
+        self.is_title = False
+
+    @property
+    def header(self):
+        return f"{self.name}: {self._value()}"
+
+    def activate(self):
+        self.change()
+
+
+def shuffle_setting():
+    return ModeSetting("Shuffle", lambda: "Songs" if playback_modes()[0] else "Off", toggle_shuffle)
+
+
+def repeat_setting():
+    return ModeSetting("Repeat", lambda: playback_modes()[1], cycle_repeat)
+
+
 def start_sync():
     subprocess.Popen(["systemctl", "--user", "start", "--no-block", "hackpod-musicsync.service"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -252,6 +320,7 @@ class NowPlayingFrame(tk.Frame):
         self.fill = self.bar.create_rectangle(0, 0, 0, 12, fill=SPOT_GREEN, width=0)
         self.times = label(6, MED_FONT, SPOT_GREEN)
         self.state = label(7, MED_FONT, SPOT_WHITE, pady=(6, 0))
+        self.modes = label(8, MED_FONT, SPOT_GREEN, pady=(2, 0))
 
     @staticmethod
     def _cut(text, n):
@@ -259,6 +328,9 @@ class NowPlayingFrame(tk.Frame):
 
     def update_now_playing(self):
         status, song = now_playing()
+        shuffle, repeat = playback_modes()
+        parts = (["shuffle"] if shuffle else []) + ([f"repeat {repeat.lower()}"] if repeat != "Off" else [])
+        self.modes.configure(text="  ·  ".join(parts))
         if status is None:
             self.title.configure(text="Music service offline")
             for w in (self.artist, self.album, self.times, self.state):
